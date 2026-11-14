@@ -1,0 +1,179 @@
+import { supabaseServer } from "@/lib/supabase/server";
+import { calcFine, rupiah } from "@/lib/fine";
+import { approve, reject } from "./actions";
+import {
+  ExternalLinkIcon,
+  CheckCircleIcon,
+  XCircleIcon,
+  AlertTriangleIcon,
+} from "@/components/Icons";
+
+export const dynamic = "force-dynamic";
+
+export default async function Payments() {
+  const sb = supabaseServer();
+  const { data } = await sb
+    .from("payments")
+    .select(
+      "id,amount,transfer_at,proof_url,invoices(invoice_no,rent,due_date,contracts(rooms(code,wing,floor),profiles(full_name,telegram_chat_id,phone)))"
+    )
+    .eq("status", "menunggu")
+    .order("transfer_at");
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          Verifikasi Pembayaran Sewa
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Tinjau bukti transfer yang diunggah penghuni dan lakukan persetujuan pelunasan
+        </p>
+      </div>
+
+      <div className="grid gap-6">
+        {data?.map(async (p: any) => {
+          const inv = p.invoices;
+          const tenant = inv?.contracts?.profiles;
+          const room = inv?.contracts?.rooms;
+
+          const fine = calcFine(new Date(inv.due_date), new Date(p.transfer_at));
+          const expected = Number(inv.rent) + fine;
+          const match = expected === Number(p.amount);
+
+          const { data: signed } = p.proof_url
+            ? await sb.storage.from("receipts").createSignedUrl(p.proof_url, 300)
+            : { data: null };
+
+          return (
+            <div
+              key={p.id}
+              className="card p-6 grid gap-6 md:grid-cols-2 items-start border-l-4 border-l-emerald-500 shadow-sm"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-black text-white">
+                    Kamar {room?.code}
+                  </span>
+                  <span className="font-mono text-xs font-bold text-slate-400">
+                    {inv?.invoice_no}
+                  </span>
+                </div>
+
+                <div>
+                  <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+                    {tenant?.full_name ?? "Penghuni"}
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {tenant?.phone ? `WA: ${tenant.phone}` : "No HP -"} • Lantai {room?.floor} (Lorong {room?.wing})
+                  </p>
+                </div>
+
+                {signed?.signedUrl ? (
+                  <div className="mt-2">
+                    <a
+                      href={signed.signedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200 px-3.5 py-2 text-xs font-bold text-slate-700 transition-all border border-slate-200"
+                    >
+                      <ExternalLinkIcon className="w-3.5 h-3.5 text-slate-500" />
+                      Buka Bukti Transfer di Tab Baru
+                    </a>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-400 italic border border-slate-100">
+                    Bukti transfer diinput manual atau tidak ada file gambar.
+                  </div>
+                )}
+              </div>
+
+              {/* Rincian Tagihan & Aksi */}
+              <div className="rounded-2xl bg-slate-50/80 p-5 border border-slate-200/70 space-y-3 text-sm">
+                <div className="flex justify-between text-slate-600">
+                  <span>Sewa Pokok</span>
+                  <span className="font-semibold text-slate-800">{rupiah(inv.rent)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Jatuh Tempo</span>
+                  <span className="font-medium text-slate-800">{inv.due_date}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Denda Keterlambatan</span>
+                  <span className={`font-semibold ${fine > 0 ? "text-red-600" : "text-slate-400"}`}>
+                    {rupiah(fine)}
+                  </span>
+                </div>
+                <div className="border-t border-slate-200 pt-2 flex justify-between items-center">
+                  <span className="font-bold text-slate-800">Total Wajib / Ditransfer</span>
+                  <div className="text-right">
+                    <span className="font-black text-lg text-emerald-600">
+                      {rupiah(p.amount)}
+                    </span>
+                    <span className="block text-[10px] text-slate-400">
+                      Wajib: {rupiah(expected)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <span
+                    className={`badge ring-1 w-full justify-center py-1.5 font-bold inline-flex items-center gap-1.5 ${match
+                        ? "bg-emerald-50 text-emerald-800 ring-emerald-600/20"
+                        : "bg-red-50 text-red-800 ring-red-600/20"
+                      }`}
+                  >
+                    {match ? (
+                      <>
+                        <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
+                        NOMINAL COCOK (SIAP LUNAS)
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangleIcon className="w-4 h-4 text-red-600" />
+                        NOMINAL TRANSFER TIDAK SESUAI
+                      </>
+                    )}
+                  </span>
+                </div>
+
+                <div className="flex gap-2.5 pt-2">
+                  <form
+                    action={reject.bind(null, p.id, tenant?.telegram_chat_id)}
+                    className="flex-1"
+                  >
+                    <button className="btn-ghost w-full py-2 inline-flex items-center justify-center gap-1.5">
+                      <XCircleIcon className="w-3.5 h-3.5 text-slate-500" />
+                      Tolak Bukti
+                    </button>
+                  </form>
+                  <form
+                    action={approve.bind(null, p.id, tenant?.telegram_chat_id)}
+                    className="flex-1"
+                  >
+                    <button className="btn w-full py-2 shadow-sm inline-flex items-center justify-center gap-1.5">
+                      <CheckCircleIcon className="w-3.5 h-3.5" />
+                      Setujui (Lunas)
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+
+        {!data?.length && (
+          <div className="card py-20 text-center text-slate-400 flex flex-col items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
+              <CheckCircleIcon className="w-6 h-6" />
+            </div>
+            <p className="text-base font-bold text-slate-700">Semua Pembayaran Bersih</p>
+            <p className="text-xs text-slate-400 mt-1">
+              Tidak ada bukti transfer yang menunggu verifikasi saat ini.
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

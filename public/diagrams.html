@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Download Diagram Capstone KosPay PRO</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'default',
+      securityLevel: 'loose',
+      fontFamily: 'ui-sans-serif, system-ui, sans-serif'
+    });
+  </script>
+  <style>
+    .mermaid svg {
+      max-width: 100% !important;
+      height: auto !important;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans p-6 md:p-10 max-w-6xl mx-auto">
+  <!-- Header -->
+  <header class="mb-10 text-center border-b border-slate-200 pb-8">
+    <div class="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-4 py-1 text-xs font-bold text-emerald-800 mb-3">
+      🎓 Dokumen Lampiran Projek Capstone
+    </div>
+    <h1 class="text-3xl md:text-4xl font-black text-slate-900 tracking-tight">
+      Export & Download Diagram KosPay
+    </h1>
+    <p class="mt-2 text-sm text-slate-500 max-w-2xl mx-auto">
+      Halaman ini merender seluruh diagram sistem KosPay ke format grafik definisi tinggi. Klik tombol <b>Download PNG</b> atau <b>Download SVG</b> pada masing-masing diagram untuk langsung menyimpannya ke komputer dan dilampirkan ke dokumen Word/PDF laporan Anda.
+    </p>
+  </header>
+
+  <!-- Script Download Helper -->
+  <script>
+    function downloadDiagram(cardId, filename, format) {
+      const container = document.getElementById(cardId);
+      const svg = container.querySelector('svg');
+      if (!svg) {
+        alert('Diagram sedang dimuat, silakan tunggu 2 detik lalu coba lagi.');
+        return;
+      }
+
+      const serializer = new XMLSerializer();
+      let source = serializer.serializeToString(svg);
+
+      if (!source.match(/^<svg[^>]+xmlns="http\:\/\/www\.w3\.org\/2000\/svg"/)) {
+        source = source.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
+      }
+
+      if (format === 'svg') {
+        const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename + '.svg';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } else if (format === 'png') {
+        const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = function() {
+          const scale = 2.5; // High definition (Retina display quality)
+          const bbox = svg.getBoundingClientRect();
+          const canvas = document.createElement('canvas');
+          canvas.width = (bbox.width || 1200) * scale;
+          canvas.height = (bbox.height || 800) * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+
+          const pngUrl = canvas.toDataURL('image/png');
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = filename + '.png';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        };
+        img.src = url;
+      }
+    }
+  </script>
+
+  <div class="space-y-12">
+    <!-- Diagram 1 -->
+    <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-6">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Diagram 1</span>
+          <h2 class="text-xl font-bold text-slate-900">Arsitektur Sistem (System Architecture Multi-Tier)</h2>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="downloadDiagram('diag-1', '01_Arsitektur_Sistem_KosPay', 'png')" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold shadow-sm transition-all">
+            📥 Download PNG (HD)
+          </button>
+          <button onclick="downloadDiagram('diag-1', '01_Arsitektur_Sistem_KosPay', 'svg')" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs font-bold transition-all">
+            Download SVG
+          </button>
+        </div>
+      </div>
+      <div id="diag-1" class="mermaid overflow-x-auto text-center flex justify-center">
+flowchart TD
+    subgraph ClientLayer["1. Lapisan Pengguna (Client Tier)"]
+        BrowserOwner["Browser Pemilik (Dashboard & Manajemen)"]
+        BrowserTenant["Browser Penghuni (Portal Mandiri)"]
+        TelegramApp["Aplikasi Telegram Penghuni (Notifikasi Real-time)"]
+    end
+
+    subgraph AppLayer["2. Lapisan Logika & Aplikasi (Next.js 14 Fullstack Tier)"]
+        MW["Middleware (Auth Guard & Session Cookie Validator)"]
+        RSC["React Server Components (SSR Render Peta Denah & Rekap)"]
+        SA["Server Actions (Atomic CRUD, Form Validation, RPC Trigger)"]
+        WH["Route Handler /api/telegram (Webhook Bot)"]
+    end
+
+    subgraph DataLayer["3. Lapisan Basis Data & Layanan Cloud (Supabase Tier)"]
+        PG[("PostgreSQL 15 (Tabel, Relasi, Constraint GIST, RPC)")]
+        SAuth["Supabase Authentication (JWT Token Generator)"]
+        Storage["Supabase Storage (Private Bucket 'receipts')"]
+    end
+
+    subgraph ExternalGateway["4. Gateway Pihak Ketiga"]
+        TeleAPI["Telegram Bot API (sendMessage Gateway)"]
+    end
+
+    BrowserOwner -->|HTTPS / Next Route| MW
+    BrowserTenant -->|HTTPS / Next Route| MW
+    MW --> RSC
+    MW --> SA
+    TelegramApp <-->|Chat Event| TeleAPI
+    TeleAPI <-->|Webhook JSON| WH
+    WH <-->|Admin Query| PG
+    RSC <-->|PostgREST Query| PG
+    SA <-->|Database RPC & Transaksi| PG
+    SA <-->|Signed URL File Upload| Storage
+    SA -.->|Trigger Alert| TeleAPI
+      </div>
+    </section>
+
+    <!-- Diagram 2 -->
+    <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-6">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Diagram 2</span>
+          <h2 class="text-xl font-bold text-slate-900">Entity-Relationship Diagram (ERD Lengkap Basis Data)</h2>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="downloadDiagram('diag-2', '02_ERD_KosPay_Database', 'png')" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold shadow-sm transition-all">
+            📥 Download PNG (HD)
+          </button>
+          <button onclick="downloadDiagram('diag-2', '02_ERD_KosPay_Database', 'svg')" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs font-bold transition-all">
+            Download SVG
+          </button>
+        </div>
+      </div>
+      <div id="diag-2" class="mermaid overflow-x-auto text-center flex justify-center">
+erDiagram
+    PROFILES ||--o{ CONTRACTS : "memiliki"
+    PROFILES ||--o{ TICKETS : "melaporkan"
+    PROFILES ||--o{ NOTIFICATION_LOGS : "menerima"
+    PROFILES ||--o{ PAYMENTS : "diverifikasi_oleh"
+
+    ROOMS ||--o{ CONTRACTS : "dialokasikan_ke"
+    ROOMS ||--o{ TICKETS : "lokasi_kerusakan"
+
+    CONTRACTS ||--o{ INVOICES : "diterbitkan_menjadi"
+    INVOICES ||--o{ PAYMENTS : "dibayar_melalui"
+
+    PROFILES {
+        uuid id PK
+        text full_name
+        user_role role
+        text phone
+        text telegram_username
+        bigint telegram_chat_id
+        timestamptz created_at
+    }
+
+    ROOMS {
+        uuid id PK
+        text code UK
+        char wing
+        int floor
+        numeric price
+        room_status status
+        text_array facilities
+    }
+
+    CONTRACTS {
+        uuid id PK
+        text contract_no UK
+        uuid room_id FK
+        uuid tenant_id FK
+        date start_date
+        date end_date
+        int due_day
+        numeric monthly_rent
+        boolean auto_renew
+        boolean active
+        timestamptz created_at
+    }
+
+    INVOICES {
+        uuid id PK
+        text invoice_no UK
+        uuid contract_id FK
+        char period
+        date due_date
+        numeric rent
+        numeric fine
+        invoice_status status
+        timestamptz created_at
+    }
+
+    PAYMENTS {
+        uuid id PK
+        uuid invoice_id FK
+        numeric amount
+        timestamptz transfer_at
+        text proof_url
+        payment_status status
+        uuid reviewed_by FK
+        timestamptz reviewed_at
+        text note
+        timestamptz created_at
+    }
+
+    TICKETS {
+        uuid id PK
+        text ticket_no UK
+        uuid room_id FK
+        uuid reporter_id FK
+        text category
+        text priority
+        text title
+        text description
+        ticket_status status
+        text technician
+        timestamptz scheduled_at
+        numeric cost
+        timestamptz created_at
+    }
+
+    NOTIFICATION_LOGS {
+        bigint id PK
+        uuid tenant_id FK
+        text kind
+        text channel
+        text status
+        jsonb payload
+        timestamptz sent_at
+    }
+      </div>
+    </section>
+
+    <!-- Diagram 3 -->
+    <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-6">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Diagram 3</span>
+          <h2 class="text-xl font-bold text-slate-900">Sequence Diagram Pendaftaran Kontrak Sewa</h2>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="downloadDiagram('diag-3', '03_Sequence_Kontrak_Sewa', 'png')" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold shadow-sm transition-all">
+            📥 Download PNG (HD)
+          </button>
+          <button onclick="downloadDiagram('diag-3', '03_Sequence_Kontrak_Sewa', 'svg')" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs font-bold transition-all">
+            Download SVG
+          </button>
+        </div>
+      </div>
+      <div id="diag-3" class="mermaid overflow-x-auto text-center flex justify-center">
+sequenceDiagram
+    autonumber
+    actor Owner as Pemilik Kos
+    participant Web as Antarmuka /contracts
+    participant SA as Server Action (createContract)
+    participant DB as PostgreSQL (Supabase)
+
+    Owner->>Web: Membuka Form Kontrak Sewa Baru
+    Web->>DB: Query Kamar dengan status = 'kosong'
+    DB-->>Web: Daftar Kamar Siap Huni
+    Owner->>Web: Memilih Kamar, Mengisi Data Penyewa, Tgl Mulai, Tgl Jatuh Tempo (1-28)
+    Web->>SA: Mengirimkan Data Kontrak (FormData)
+    SA->>DB: Validasi Overlap Protection (GIST Constraint)
+    alt Terjadi Tumpang Tindih Tanggal
+        DB-->>SA: Error 23P01 (Exclusion Constraint Violation)
+        SA-->>Web: Batalkan & Tampilkan Pesan Kesalahan
+    else Tanggal Valid
+        SA->>DB: Buat Profil Penyewa Baru (jika belum ada)
+        SA->>DB: INSERT ke tabel contracts (active: true)
+        SA->>DB: UPDATE rooms SET status = 'terisi' WHERE id = room_id
+        DB-->>SA: Commit Transaksi Sukses
+        SA-->>Web: Revalidate Cache Halaman & Dashboard
+        Web-->>Owner: Kontrak Aktif, Kamar di Denah Otomatis Hijau
+    end
+      </div>
+    </section>
+
+    <!-- Diagram 4 -->
+    <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-6">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Diagram 4</span>
+          <h2 class="text-xl font-bold text-slate-900">Flowchart Siklus Tagihan & Logika Denda Otomatis</h2>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="downloadDiagram('diag-4', '04_Flowchart_Denda_Invoice', 'png')" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold shadow-sm transition-all">
+            📥 Download PNG (HD)
+          </button>
+          <button onclick="downloadDiagram('diag-4', '04_Flowchart_Denda_Invoice', 'svg')" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs font-bold transition-all">
+            Download SVG
+          </button>
+        </div>
+      </div>
+      <div id="diag-4" class="mermaid overflow-x-auto text-center flex justify-center">
+flowchart TD
+    A["Mulai Siklus Tagihan Bulanan (Klik: 'Generate Tagihan Bulan Ini')"] --> B["Ambil Seluruh Kontrak Berstatus Aktif (contracts.active = true)"]
+    B --> C{"Cek Keberadaan Invoice pada Periode YYYY-MM"}
+    
+    C -- "Sudah Ada" --> D["Abaikan (Mencegah Tagihan Ganda)"]
+    C -- "Belum Ada" --> E["Hitung Tanggal Jatuh Tempo: YYYY-MM-(due_day)"]
+    
+    E --> F["Terbitkan Invoice Baru (status: 'belum_bayar', fine: 0)"]
+    F --> G["Penghuni Mengakses Tagihan di Portal Mandiri"]
+    
+    G --> H{"Evaluasi Tanggal Pembayaran (calc_fine)"}
+    H -- "Hari 1 s.d 7 Setelah Jatuh Tempo" --> I["Grace Period (Masa Tenggang): Denda = Rp 0"]
+    H -- "Hari ke-8 dan Seterusnya" --> J["Denda = (Hari Terlambat - 7) x Rp 10.000 / hari"]
+    
+    J --> K{"Apakah Total Denda > Rp 150.000?"}
+    K -- "Ya" --> L["Denda Dibatasi pada Plafon Maksimal: Rp 150.000"]
+    K -- "Tidak" --> M["Denda = Hasil Akumulasi Berjalan"]
+    
+    I --> N["Total Wajib Bayar = Biaya Sewa Pokok + Denda"]
+    L --> N
+    M --> N
+    N --> O["Penghuni Melakukan Transfer Bank"]
+      </div>
+    </section>
+
+    <!-- Diagram 5 -->
+    <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-6">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Diagram 5</span>
+          <h2 class="text-xl font-bold text-slate-900">Sequence Diagram Pembayaran Mandiri & Verifikasi Dua Arah</h2>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="downloadDiagram('diag-5', '05_Sequence_Verifikasi_Pembayaran', 'png')" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold shadow-sm transition-all">
+            📥 Download PNG (HD)
+          </button>
+          <button onclick="downloadDiagram('diag-5', '05_Sequence_Verifikasi_Pembayaran', 'svg')" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs font-bold transition-all">
+            Download SVG
+          </button>
+        </div>
+      </div>
+      <div id="diag-5" class="mermaid overflow-x-auto text-center flex justify-center">
+sequenceDiagram
+    autonumber
+    actor Tenant as Penghuni (Portal)
+    participant PortalWeb as Antarmuka /portal
+    actor Owner as Pemilik (Dashboard)
+    participant AdminWeb as Antarmuka /payments
+    participant Storage as Supabase Storage
+    participant RPC as Database RPC (approve_payment)
+
+    Tenant->>PortalWeb: Membuka Portal Mandiri Penghuni
+    PortalWeb->>PortalWeb: Menampilkan Tagihan Aktif (Sewa Pokok + Denda)
+    Tenant->>PortalWeb: Input Tanggal Transfer & Lampirkan File Gambar Struk
+    PortalWeb->>Storage: Unggah berkas ke bucket privat 'receipts'
+    Storage-->>PortalWeb: Menyimpan Path Berkas Terenkripsi
+    PortalWeb->>PortalWeb: INSERT ke payments (status: 'menunggu')
+    PortalWeb->>PortalWeb: UPDATE invoices SET status = 'menunggu_verifikasi'
+    PortalWeb-->>Tenant: Notifikasi: "Bukti Terkirim, Menunggu Verifikasi"
+
+    Owner->>AdminWeb: Membuka Menu Verifikasi Pembayaran
+    AdminWeb->>Storage: Generate Signed URL Sementara (Masa Berlaku 300s)
+    AdminWeb->>AdminWeb: Sistem Menghitung: Nilai Wajib vs Nilai Ditransfer
+    
+    alt Bukti Transfer Valid & Nominal Sesuai
+        Owner->>AdminWeb: Klik "✓ Setujui (Lunas)"
+        AdminWeb->>RPC: Panggil approve_payment(payment_id)
+        RPC->>RPC: Kunci denda sesuai tanggal transfer di struk
+        RPC->>RPC: UPDATE invoices SET status = 'lunas', fine = denda_terkunci
+        RPC->>RPC: UPDATE payments SET status = 'disetujui', reviewed_by = owner_id
+        RPC-->>AdminWeb: Sukses Terverifikasi
+        AdminWeb-->>Owner: Tagihan Lunas, Rekap Uang Masuk Bertambah
+    else Bukti Palsu / Nominal Kurang
+        Owner->>AdminWeb: Klik "✕ Tolak" & Beri Catatan
+        AdminWeb->>RPC: Panggil reject_payment(payment_id, alasan)
+        RPC->>RPC: UPDATE payments SET status = 'ditolak'
+        RPC->>RPC: Kembalikan status invoices ke 'belum_bayar'
+        RPC-->>AdminWeb: Penolakan Selesai
+        AdminWeb-->>Owner: Pengajuan Ditolak
+    end
+      </div>
+    </section>
+
+    <!-- Diagram 6 -->
+    <section class="bg-white rounded-3xl p-6 md:p-8 shadow-sm border border-slate-200">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4 mb-6">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Diagram 6</span>
+          <h2 class="text-xl font-bold text-slate-900">State Machine Diagram (Siklus Kamar & Status Invoice)</h2>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="downloadDiagram('diag-6', '06_State_Machine_Kamar_Invoice', 'png')" class="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold shadow-sm transition-all">
+            📥 Download PNG (HD)
+          </button>
+          <button onclick="downloadDiagram('diag-6', '06_State_Machine_Kamar_Invoice', 'svg')" class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 text-xs font-bold transition-all">
+            Download SVG
+          </button>
+        </div>
+      </div>
+      <div id="diag-6" class="mermaid overflow-x-auto text-center flex justify-center">
+stateDiagram-v2
+    [*] --> Kosong: Input Unit Kamar Baru di Master Data
+    Kosong --> Terisi: Kontrak Sewa Diaktifkan (Penyewa Masuk)
+    Terisi --> Kosong: Pemilik Mengakhiri Kontrak (Penyewa Keluar)
+    Kosong --> Pemeliharaan: Kerusakan Ditemukan / Renovasi Berkala
+    Pemeliharaan --> Kosong: Perbaikan Teknisi Selesai
+      </div>
+    </section>
+  </div>
+
+  <footer class="mt-16 text-center text-xs text-slate-400 border-t border-slate-200 pt-6">
+    © 2026 KosPay PRO • Generator Diagram Otomatis Projek Capstone
+  </footer>
+</body>
+</html>
