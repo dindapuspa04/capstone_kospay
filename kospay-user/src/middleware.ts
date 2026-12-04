@@ -4,7 +4,9 @@ import { NextResponse, type NextRequest } from "next/server";
 export async function middleware(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
   const isOpenRoute =
-    pathname.startsWith("/login") || pathname.startsWith("/api/telegram");
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/invite") ||
+    pathname.startsWith("/api/telegram");
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

@@ -1,10 +1,16 @@
+import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { ErrorState } from "@/components/AppStates";
 import { OwnerBlockedView } from "@/components/OwnerBlockedView";
 import { getTenantAuth } from "@/lib/auth";
+import { getTodayWIB } from "@/lib/date";
+import { canUploadForInvoice } from "@/lib/payment-upload";
+import { getTenantInvoiceDetail } from "@/lib/queries";
+import { UploadProofForm } from "./UploadProofForm";
 
 export const dynamic = "force-dynamic";
 
-export default async function UploadProofPlaceholderPage({
+export default async function UploadProofPage({
   params,
 }: {
   params: { id: string };
@@ -25,21 +31,45 @@ export default async function UploadProofPlaceholderPage({
     );
   }
 
+  const invoice = await getTenantInvoiceDetail(auth.userId, params.id);
+
+  if (!invoice) {
+    return (
+      <AppShell title="Upload Bukti Bayar" backHref="/tagihan" showBell={false}>
+        <ErrorState
+          title="Tagihan tidak ditemukan"
+          description="Tagihan ini tidak ada atau tidak termasuk dalam akun penghuni Anda."
+          actionHref="/tagihan"
+          actionLabel="Kembali ke Daftar Tagihan"
+        />
+      </AppShell>
+    );
+  }
+
+  if (!canUploadForInvoice(invoice.dbStatus, invoice.attempts)) {
+    redirect(`/tagihan/${invoice.id}`);
+  }
+
+  const todayWib = getTodayWIB();
+
   return (
     <AppShell
       title="Upload Bukti Bayar"
-      backHref={`/tagihan/${params.id}`}
+      backHref={`/tagihan/${invoice.id}`}
       showBell={false}
     >
-      <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#171C1A] p-5 space-y-2">
-        <h2 className="text-base font-bold text-stone-900 dark:text-stone-100">
-          Upload Bukti Pembayaran
-        </h2>
-        <p className="text-base text-stone-600 dark:text-stone-400">
-          Fitur upload bukti transfer end-to-end akan diimplementasikan pada Fase
-          3.
-        </p>
-      </div>
+      <UploadProofForm
+        invoiceId={invoice.id}
+        invoiceNo={invoice.invoiceNo}
+        periodLabel={invoice.periodLabel}
+        roomCode={invoice.roomCode}
+        uiStatus={invoice.uiStatus}
+        rejectionReason={invoice.rejectionReason}
+        issuedDate={invoice.issuedDate}
+        dueDate={invoice.dueDate}
+        rent={invoice.rent}
+        todayWib={todayWib}
+      />
     </AppShell>
   );
 }

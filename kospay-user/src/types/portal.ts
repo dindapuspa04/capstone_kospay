@@ -93,3 +93,36 @@ export interface ComplaintSummary {
   status: DbTicketStatus;
   createdAt: string;
 }
+
+export interface TicketDetail {
+  id: string;
+  ticketNo: string;
+  roomId: string | null;
+  roomCode: string | null;
+  category: string | null;
+  priority: string;
+  title: string;
+  description: string | null;
+  status: DbTicketStatus;
+  technician: string | null;
+  scheduledAt: string | null;
+  cost: number;
+  ownerNote: string | null;
+  photoPath: string | null;
+  signedPhotoUrl: string | null;
+  createdAt: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  kind: string;
+  title: string;
+  message: string;
+  channel: string;
+  status: string;
+  tone: "green" | "red" | "amber" | "neutral";
+  invoiceNo: string | null;
+  invoiceId: string | null;
+  amount: number | null;
+  timestamp: string;
+}

@@ -1,3 +1,4 @@
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
 import {
   formatDateTimeWIB,
@@ -16,7 +17,9 @@ import type {
   DbTicketStatus,
   InvoiceTimelineStep,
   InvoiceView,
+  NotificationItem,
   PaymentAttemptView,
+  TicketDetail,
   UiInvoiceStatus,
 } from "@/types/portal";
 
@@ -325,4 +328,251 @@ export async function getLatestTenantComplaint(
     status: (data.status ?? "dilaporkan") as DbTicketStatus,
     createdAt: data.created_at,
   };
+}
+
+interface RawTicketRow {
+  id: string;
+  ticket_no: string;
+  room_id: string | null;
+  category: string | null;
+  priority: string | null;
+  title: string;
+  description: string | null;
+  status: DbTicketStatus | null;
+  technician: string | null;
+  scheduled_at: string | null;
+  cost: number | string | null;
+  photo_url?: string | null;
+  owner_note?: string | null;
+  created_at: string;
+  rooms: { code: string } | null;
+}
+
+const PHOTO_TAG_REGEX = /\n*\[Foto Bukti:\s*([^\]]+)\]\s*$/;
+
+function extractPhotoFallback(
+  description: string | null,
+  photoUrl?: string | null
+): { cleanDescription: string | null; photoPath: string | null } {
+  if (photoUrl) {
+    return { cleanDescription: description, photoPath: photoUrl };
+  }
+  if (!description) {
+    return { cleanDescription: null, photoPath: null };
+  }
+  const match = description.match(PHOTO_TAG_REGEX);
+  if (!match) {
+    return { cleanDescription: description, photoPath: null };
+  }
+  const stripped = description.replace(PHOTO_TAG_REGEX, "").trim();
+  return {
+    cleanDescription: stripped || null,
+    photoPath: match[1].trim(),
+  };
+}
+
+export async function getTenantTickets(userId: string): Promise<TicketDetail[]> {
+  const sb = supabaseServer();
+
+  let rows: RawTicketRow[] = [];
+  const primary = await sb
+    .from("tickets")
+    .select(
+      "id, ticket_no, room_id, category, priority, title, description, status, technician, scheduled_at, cost, photo_url, owner_note, created_at, rooms(code)"
+    )
+    .eq("reporter_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (primary.error) {
+    // Fallback jika kolom opsional photo_url / owner_note belum dimigrasi
+    if (primary.error.code === "42703" || primary.error.message.includes("column")) {
+      const fallback = await sb
+        .from("tickets")
+        .select(
+          "id, ticket_no, room_id, category, priority, title, description, status, technician, scheduled_at, cost, created_at, rooms(code)"
+        )
+        .eq("reporter_id", userId)
+        .order("created_at", { ascending: false });
+
+      if (fallback.error) {
+        throw new Error(`Gagal memuat keluhan: ${fallback.error.message}`);
+      }
+      rows = (fallback.data ?? []) as unknown as RawTicketRow[];
+    } else {
+      throw new Error(`Gagal memuat keluhan: ${primary.error.message}`);
+    }
+  } else {
+    rows = (primary.data ?? []) as unknown as RawTicketRow[];
+  }
+
+  let storageClient: ReturnType<typeof supabaseAdmin> | ReturnType<typeof supabaseServer> = sb;
+  try {
+    storageClient = supabaseAdmin();
+  } catch {
+    storageClient = sb;
+  }
+
+  const results: TicketDetail[] = [];
+  for (const row of rows) {
+    const { cleanDescription, photoPath } = extractPhotoFallback(
+      row.description,
+      row.photo_url
+    );
+
+    let signedPhotoUrl: string | null = null;
+    if (photoPath) {
+      if (photoPath.startsWith("http://") || photoPath.startsWith("https://")) {
+        signedPhotoUrl = photoPath;
+      } else {
+        const { data: signed } = await storageClient.storage
+          .from("receipts")
+          .createSignedUrl(photoPath, 600);
+        signedPhotoUrl = signed?.signedUrl ?? null;
+      }
+    }
+
+    results.push({
+      id: row.id,
+      ticketNo: row.ticket_no,
+      roomId: row.room_id,
+      roomCode: row.rooms?.code ?? null,
+      category: row.category ?? null,
+      priority: row.priority ?? "sedang",
+      title: row.title,
+      description: cleanDescription,
+      status: (row.status ?? "dilaporkan") as DbTicketStatus,
+      technician: row.technician ?? null,
+      scheduledAt: row.scheduled_at ?? null,
+      cost: Number(row.cost ?? 0),
+      ownerNote: row.owner_note ?? null,
+      photoPath,
+      signedPhotoUrl,
+      createdAt: row.created_at,
+    });
+  }
+
+  return results;
+}
+
+interface RawNotificationLog {
+  id: number;
+  kind: string;
+  channel: string | null;
+  status: string | null;
+  payload: {
+    invoice_no?: string;
+    invoice_id?: string;
+    amount?: number;
+    message?: string;
+  } | null;
+  sent_at: string;
+}
+
+interface RawReviewedPayment {
+  id: string;
+  invoice_id: string;
+  amount: number | string;
+  status: DbPaymentStatus;
+  reviewed_at: string | null;
+  note: string | null;
+  created_at: string;
+  invoices: {
+    id: string;
+    invoice_no: string;
+    period: string;
+  };
+}
+
+export async function getTenantNotifications(
+  userId: string
+): Promise<NotificationItem[]> {
+  const sb = supabaseServer();
+
+  const [logsRes, paymentsRes] = await Promise.all([
+    sb
+      .from("notification_logs")
+      .select("id, kind, channel, status, payload, sent_at")
+      .eq("tenant_id", userId)
+      .order("sent_at", { ascending: false })
+      .limit(50),
+    sb
+      .from("payments")
+      .select(
+        "id, invoice_id, amount, status, reviewed_at, note, created_at, invoices!inner(id, invoice_no, period, contracts!inner(tenant_id))"
+      )
+      .eq("invoices.contracts.tenant_id", userId)
+      .in("status", ["disetujui", "ditolak"])
+      .order("reviewed_at", { ascending: false })
+      .limit(30),
+  ]);
+
+  const items: NotificationItem[] = [];
+
+  for (const log of (logsRes.data ?? []) as RawNotificationLog[]) {
+    const lowerKind = log.kind.toLowerCase();
+    const tone: NotificationItem["tone"] = lowerKind.includes("tolak")
+      ? "red"
+      : lowerKind.includes("lunas") || lowerKind.includes("setuju")
+      ? "green"
+      : lowerKind.includes("tagihan") || lowerKind.includes("ingat")
+      ? "amber"
+      : "neutral";
+
+    items.push({
+      id: `log-${log.id}`,
+      kind: log.kind,
+      title: log.kind,
+      message:
+        log.payload?.message ||
+        `Notifikasi ${log.kind.toLowerCase()} telah dicatat.`,
+      channel: log.channel || "sistem",
+      status: log.status || "terkirim",
+      tone,
+      invoiceNo: log.payload?.invoice_no ?? null,
+      invoiceId: log.payload?.invoice_id ?? null,
+      amount:
+        log.payload?.amount !== undefined ? Number(log.payload.amount) : null,
+      timestamp: log.sent_at,
+    });
+  }
+
+  for (const pay of (paymentsRes.data ?? []) as unknown as RawReviewedPayment[]) {
+    const periodLabel = formatPeriodLabel(pay.invoices.period);
+    const amountNum = Number(pay.amount);
+    const ts = pay.reviewed_at || pay.created_at;
+
+    if (pay.status === "disetujui") {
+      items.push({
+        id: `pay-${pay.id}`,
+        kind: "Verifikasi Pembayaran",
+        title: `Pembayaran ${periodLabel} Disetujui`,
+        message: `Pembayaran sebesar ${rupiah(amountNum)} untuk tagihan ${pay.invoices.invoice_no} telah diverifikasi lunas oleh pemilik kos.`,
+        channel: "sistem",
+        status: "disetujui",
+        tone: "green",
+        invoiceNo: pay.invoices.invoice_no,
+        invoiceId: pay.invoices.id,
+        amount: amountNum,
+        timestamp: ts,
+      });
+    } else if (pay.status === "ditolak") {
+      const reason = pay.note?.trim() || "Bukti pembayaran tidak valid";
+      items.push({
+        id: `pay-${pay.id}`,
+        kind: "Verifikasi Pembayaran",
+        title: `Bukti Pembayaran ${periodLabel} Ditolak`,
+        message: `Alasan penolakan: "${reason}". Silakan unggah ulang bukti transfer yang jelas untuk tagihan ${pay.invoices.invoice_no}.`,
+        channel: "sistem",
+        status: "ditolak",
+        tone: "red",
+        invoiceNo: pay.invoices.invoice_no,
+        invoiceId: pay.invoices.id,
+        amount: amountNum,
+        timestamp: ts,
+      });
+    }
+  }
+
+  items.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  return items;
 }
