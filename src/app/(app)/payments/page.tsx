@@ -1,10 +1,10 @@
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServer } from "@/lib/supabase/server";
 import { calcFine, rupiah } from "@/lib/fine";
-import { approve, reject } from "./actions";
+import { PaymentVerificationActions } from "./PaymentVerificationActions";
 import {
   ExternalLinkIcon,
   CheckCircleIcon,
-  XCircleIcon,
   AlertTriangleIcon,
 } from "@/components/Icons";
 
@@ -19,6 +19,8 @@ export default async function Payments() {
     )
     .eq("status", "menunggu")
     .order("transfer_at");
+
+  const admin = supabaseAdmin();
 
   return (
     <div className="space-y-6">
@@ -37,12 +39,14 @@ export default async function Payments() {
           const tenant = inv?.contracts?.profiles;
           const room = inv?.contracts?.rooms;
 
-          const fine = calcFine(new Date(inv.due_date), new Date(p.transfer_at));
-          const expected = Number(inv.rent) + fine;
+          const fine = inv
+            ? calcFine(new Date(inv.due_date), new Date(p.transfer_at))
+            : 0;
+          const expected = Number(inv?.rent ?? 0) + fine;
           const match = expected === Number(p.amount);
 
           const { data: signed } = p.proof_url
-            ? await sb.storage.from("receipts").createSignedUrl(p.proof_url, 300)
+            ? await admin.storage.from("receipts").createSignedUrl(p.proof_url, 300)
             : { data: null };
 
           return (
@@ -137,26 +141,11 @@ export default async function Payments() {
                   </span>
                 </div>
 
-                <div className="flex gap-2.5 pt-2">
-                  <form
-                    action={reject.bind(null, p.id, tenant?.telegram_chat_id)}
-                    className="flex-1"
-                  >
-                    <button className="btn-ghost w-full py-2 inline-flex items-center justify-center gap-1.5">
-                      <XCircleIcon className="w-3.5 h-3.5 text-slate-500" />
-                      Tolak Bukti
-                    </button>
-                  </form>
-                  <form
-                    action={approve.bind(null, p.id, tenant?.telegram_chat_id)}
-                    className="flex-1"
-                  >
-                    <button className="btn w-full py-2 shadow-sm inline-flex items-center justify-center gap-1.5">
-                      <CheckCircleIcon className="w-3.5 h-3.5" />
-                      Setujui (Lunas)
-                    </button>
-                  </form>
-                </div>
+                <PaymentVerificationActions
+                  paymentId={p.id}
+                  invoiceNo={inv?.invoice_no ?? "-"}
+                  tenantName={tenant?.full_name ?? "Penghuni"}
+                />
               </div>
             </div>
           );

@@ -244,7 +244,7 @@ export default async function HomePage() {
       <section aria-label="Keluhan terakhir">
         {latestComplaint ? (
           <Link
-            href={`/keluhan/${latestComplaint.id}`}
+            href="/keluhan"
             className="block w-full text-left rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#171C1A] p-4 space-y-2.5 hover:border-stone-300 dark:hover:border-stone-700 transition-colors focus-visible:outline-2 focus-visible:outline-teal-600"
           >
             <div className="flex items-center justify-between gap-2">
@@ -283,7 +283,7 @@ export default async function HomePage() {
               </p>
             </div>
             <Link
-              href="/keluhan/baru"
+              href="/keluhan"
               className="min-h-[44px] px-3.5 rounded-xl border border-stone-200 dark:border-stone-700 text-sm font-semibold text-teal-700 dark:text-teal-400 flex items-center whitespace-nowrap hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
             >
               Lapor

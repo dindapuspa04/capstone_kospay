@@ -287,6 +287,13 @@ export async function getTenantInvoiceDetail(
   const rawInvoice = data as unknown as RawInvoice;
   const signedUrls = new Map<string, string | null>();
 
+  let storageClient: ReturnType<typeof supabaseAdmin> | ReturnType<typeof supabaseServer> = sb;
+  try {
+    storageClient = supabaseAdmin();
+  } catch {
+    storageClient = sb;
+  }
+
   for (const payment of rawInvoice.payments ?? []) {
     if (!payment.proof_url) {
       signedUrls.set(payment.id, null);
@@ -296,7 +303,7 @@ export async function getTenantInvoiceDetail(
       signedUrls.set(payment.id, payment.proof_url);
       continue;
     }
-    const { data: signed } = await sb.storage
+    const { data: signed } = await storageClient.storage
       .from("receipts")
       .createSignedUrl(payment.proof_url, 600);
     signedUrls.set(payment.id, signed?.signedUrl ?? null);
