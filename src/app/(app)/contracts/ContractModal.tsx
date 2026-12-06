@@ -1,8 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { createContract, terminateContract } from "./actions";
-import { PlusIcon, CloseIcon, AlertTriangleIcon } from "@/components/Icons";
+import { useRouter } from "next/navigation";
+import {
+  createContract,
+  extendContract,
+  resendInvitation,
+  terminateContract,
+  type CreateContractResult,
+  type ResendInvitationResult,
+} from "./actions";
+import {
+  PlusIcon,
+  CloseIcon,
+  AlertTriangleIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  SendIcon,
+} from "@/components/Icons";
 
 interface RoomOption {
   id: string;
@@ -19,6 +34,104 @@ interface TenantOption {
   telegram_username: string | null;
 }
 
+function getDueDayFromDate(dateStr: string): number {
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return 1;
+  const day = Number(parts[2]);
+  if (!Number.isFinite(day) || day < 1) return 1;
+  return Math.min(day, 28);
+}
+
+function InvitationResultCard({
+  title,
+  contractNo,
+  email,
+  inviteUrl,
+  emailSent,
+  emailMessage,
+  onClose,
+}: {
+  title: string;
+  contractNo: string;
+  email: string;
+  inviteUrl: string;
+  emailSent: boolean;
+  emailMessage: string;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback ignored if clipboard API unavailable
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div
+        className={`flex items-start gap-3 rounded-2xl p-4 border text-xs ${
+          emailSent
+            ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+            : "bg-amber-50 border-amber-200 text-amber-900"
+        }`}
+      >
+        {emailSent ? (
+          <CheckCircleIcon className="w-5 h-5 shrink-0 text-emerald-600 mt-0.5" />
+        ) : (
+          <AlertTriangleIcon className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
+        )}
+        <div className="space-y-1">
+          <div className="font-bold text-sm">{title}</div>
+          <p className="leading-relaxed">{emailMessage}</p>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 text-xs">
+        <div className="flex justify-between gap-2">
+          <span className="text-slate-500">No. Kontrak</span>
+          <span className="font-mono font-bold text-slate-800">{contractNo}</span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span className="text-slate-500">Email Penghuni</span>
+          <span className="font-semibold text-slate-800">{email}</span>
+        </div>
+        <div className="pt-2 border-t border-slate-200/70 space-y-1.5">
+          <span className="block font-bold text-slate-600 uppercase tracking-wider text-[10px]">
+            Tautan Undangan Aktivasi (Berlaku 7 Hari)
+          </span>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              value={inviteUrl}
+              onClick={(e) => e.currentTarget.select()}
+              className="input py-2 text-xs font-mono text-slate-700 bg-white"
+            />
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="btn-secondary shrink-0 py-2 px-3 text-xs"
+            >
+              {copied ? "Tersalin!" : "Salin"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex justify-end pt-2 border-t border-slate-100">
+        <button type="button" onClick={onClose} className="btn">
+          Selesai
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ContractModal({
   rooms,
   tenants,
@@ -28,14 +141,29 @@ export function ContractModal({
   tenants: TenantOption[];
   onClose: () => void;
 }) {
-  const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.id || "");
-  const selectedRoom = rooms.find((r) => r.id === selectedRoomId);
+  const todayStr = new Date().toISOString().slice(0, 10);
 
+  const [selectedRoomId, setSelectedRoomId] = useState(rooms[0]?.id || "");
+  const [monthlyRent, setMonthlyRent] = useState<string>(
+    String(rooms[0]?.price ?? 600000)
+  );
+  const [startDate, setStartDate] = useState(todayStr);
+  const [endDate, setEndDate] = useState("");
   const [useExistingTenant, setUseExistingTenant] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [result, setResult] = useState<Extract<
+    CreateContractResult,
+    { success: true }
+  > | null>(null);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const computedDueDay = getDueDayFromDate(startDate);
+
+  function handleRoomChange(newRoomId: string) {
+    setSelectedRoomId(newRoomId);
+    const room = rooms.find((r) => r.id === newRoomId);
+    setMonthlyRent(String(room?.price ?? 600000));
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -45,11 +173,11 @@ export function ContractModal({
     const fd = new FormData(e.currentTarget);
     try {
       const res = await createContract(fd);
-      if (res?.error) {
+      if ("error" in res) {
         setError(res.error);
         return;
       }
-      onClose();
+      setResult(res);
     } catch (err: any) {
       setError(err.message || "Gagal membuat kontrak.");
     } finally {
@@ -62,8 +190,14 @@ export function ContractModal({
       <div className="card w-full max-w-lg bg-white p-6 shadow-2xl border border-slate-100 rounded-3xl max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
         <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">Buat Kontrak Sewa Baru</h2>
-            <p className="text-xs text-slate-400">Daftarkan sewa kamar untuk penghuni baru atau lama</p>
+            <h2 className="text-xl font-bold text-slate-900">
+              {result ? "Kontrak & Undangan Dibuat" : "Buat Kontrak Sewa Baru"}
+            </h2>
+            <p className="text-xs text-slate-400">
+              {result
+                ? "Kontrak aktif, tagihan pertama terbit, dan token aktivasi disiapkan"
+                : "Daftarkan sewa kamar dan kirim undangan aktivasi ke email penghuni"}
+            </p>
           </div>
           <button
             onClick={onClose}
@@ -74,188 +208,221 @@ export function ContractModal({
           </button>
         </div>
 
-        {error && (
-          <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-red-50 p-3.5 text-xs font-medium text-red-700 border border-red-100 whitespace-pre-line">
-            <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
-            <span className="leading-relaxed">{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Pilih Kamar */}
-          <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Pilih Unit Kamar Kosong *
-            </label>
-            {rooms.length > 0 ? (
-              <select
-                name="room_id"
-                required
-                value={selectedRoomId}
-                onChange={(e) => setSelectedRoomId(e.target.value)}
-                className="input mt-1.5 font-bold text-slate-800"
-              >
-                {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    Kamar {r.code} (Lorong {r.wing}, Lt {r.floor}) — Rp{" "}
-                    {Number(r.price).toLocaleString("id-ID")}/bln
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <div className="mt-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800 border border-amber-200">
-                Semua kamar saat ini sudah berpenghuni. Tambahkan kamar baru terlebih dahulu.
+        {result ? (
+          <InvitationResultCard
+            title={`Kontrak ${result.contractNo} (Kamar ${result.roomCode}) aktif`}
+            contractNo={result.contractNo}
+            email={result.email}
+            inviteUrl={result.inviteUrl}
+            emailSent={result.emailSent}
+            emailMessage={result.emailMessage}
+            onClose={onClose}
+          />
+        ) : (
+          <>
+            {error && (
+              <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-red-50 p-3.5 text-xs font-medium text-red-700 border border-red-100 whitespace-pre-line">
+                <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+                <span className="leading-relaxed">{error}</span>
               </div>
             )}
-          </div>
 
-          {/* Form Informasi Penghuni */}
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                Informasi Penyewa
-              </span>
-              {tenants.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setUseExistingTenant(!useExistingTenant)}
-                  className="text-xs text-emerald-600 font-bold hover:underline"
-                >
-                  {useExistingTenant ? "+ Penghuni Baru" : "Pilih dari Daftar Penghuni"}
-                </button>
-              )}
-            </div>
-
-            {useExistingTenant && tenants.length > 0 ? (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Pilih Kamar */}
               <div>
-                <label className="text-xs font-medium text-slate-500">
-                  Pilih Penghuni Terdaftar
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Pilih Unit Kamar Kosong *
                 </label>
-                <select name="existing_tenant_id" className="input mt-1.5 font-medium">
-                  {tenants.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.full_name} ({t.phone || "No HP -"})
-                    </option>
-                  ))}
-                </select>
+                {rooms.length > 0 ? (
+                  <select
+                    name="room_id"
+                    required
+                    value={selectedRoomId}
+                    onChange={(e) => handleRoomChange(e.target.value)}
+                    className="input mt-1.5 font-bold text-slate-800"
+                  >
+                    {rooms.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        Kamar {r.code} (Lorong {r.wing}, Lt {r.floor}) — Rp{" "}
+                        {Number(r.price).toLocaleString("id-ID")}/bln
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="mt-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800 border border-amber-200">
+                    Semua kamar saat ini sudah berpenghuni. Tambahkan kamar baru terlebih dahulu.
+                  </div>
+                )}
               </div>
-            ) : (
-              <>
+
+              {/* Form Informasi Penghuni */}
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                    Informasi Penyewa
+                  </span>
+                  {tenants.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setUseExistingTenant(!useExistingTenant)}
+                      className="text-xs text-emerald-600 font-bold hover:underline"
+                    >
+                      {useExistingTenant ? "+ Penghuni Baru" : "Pilih dari Daftar Penghuni"}
+                    </button>
+                  )}
+                </div>
+
+                {useExistingTenant && tenants.length > 0 ? (
+                  <div>
+                    <label className="text-xs font-medium text-slate-500">
+                      Pilih Penghuni Terdaftar *
+                    </label>
+                    <select name="existing_tenant_id" className="input mt-1.5 font-medium">
+                      {tenants.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.full_name} ({t.phone || "No HP -"})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="text-xs font-medium text-slate-500">
+                        Nama Lengkap Penyewa *
+                      </label>
+                      <input
+                        name="tenant_name"
+                        required={!useExistingTenant}
+                        placeholder="Contoh: Budi Santoso"
+                        className="input mt-1.5 font-medium"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs font-medium text-slate-500">
+                          No. WhatsApp / HP
+                        </label>
+                        <input
+                          name="phone"
+                          placeholder="08123456789"
+                          className="input mt-1.5"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-medium text-slate-500">
+                          Username Telegram
+                        </label>
+                        <input
+                          name="telegram"
+                          placeholder="tanpa @"
+                          className="input mt-1.5"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
                 <div>
                   <label className="text-xs font-medium text-slate-500">
-                    Nama Lengkap Penyewa *
+                    Email Aktivasi Penghuni *
                   </label>
                   <input
-                    name="tenant_name"
-                    required={!useExistingTenant}
-                    placeholder="Contoh: Budi Santoso"
+                    type="email"
+                    name="email"
+                    required
+                    placeholder="penghuni@email.com"
+                    className="input mt-1.5 font-medium"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Tautan undangan aktivasi akun portal akan dikirim ke email ini.
+                  </p>
+                </div>
+              </div>
+
+              {/* Tanggal Sewa */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Tanggal Masuk (Mulai) *
+                  </label>
+                  <input
+                    type="date"
+                    name="start_date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    required
                     className="input mt-1.5 font-medium"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-medium text-slate-500">
-                      No. WhatsApp / HP
-                    </label>
-                    <input
-                      name="phone"
-                      placeholder="08123456789"
-                      className="input mt-1.5"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-slate-500">
-                      Username Telegram
-                    </label>
-                    <input
-                      name="telegram"
-                      placeholder="tanpa @"
-                      className="input mt-1.5"
-                    />
-                  </div>
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Tanggal Selesai (Opsional)
+                  </label>
+                  <input
+                    type="date"
+                    name="end_date"
+                    value={endDate}
+                    min={startDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="input mt-1.5 font-medium text-slate-500"
+                  />
                 </div>
-              </>
-            )}
-          </div>
+              </div>
 
-          {/* Tanggal Sewa */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tanggal Masuk (Mulai) *
-              </label>
-              <input
-                type="date"
-                name="start_date"
-                defaultValue={todayStr}
-                required
-                className="input mt-1.5 font-medium"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tanggal Selesai (Opsional)
-              </label>
-              <input
-                type="date"
-                name="end_date"
-                className="input mt-1.5 font-medium text-slate-500"
-              />
-            </div>
-          </div>
+              {/* Jatuh Tempo & Harga */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Tgl Jatuh Tempo (Otomatis)
+                  </label>
+                  <input
+                    type="number"
+                    name="due_day"
+                    value={computedDueDay}
+                    readOnly
+                    className="input mt-1.5 font-bold bg-slate-50 text-slate-700 cursor-not-allowed"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    Otomatis: min(tgl mulai, 28). Tagihan pertama H+5 dari tgl mulai.
+                  </p>
+                </div>
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Tarif Sewa / Bulan (Rp) *
+                  </label>
+                  <input
+                    type="number"
+                    name="monthly_rent"
+                    step="10000"
+                    min="1000"
+                    value={monthlyRent}
+                    onChange={(e) => setMonthlyRent(e.target.value)}
+                    required
+                    className="input mt-1.5 font-bold text-emerald-600"
+                  />
+                </div>
+              </div>
 
-          {/* Jatuh Tempo & Harga */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tgl Jatuh Tempo (1-28) *
-              </label>
-              <input
-                type="number"
-                name="due_day"
-                min="1"
-                max="28"
-                defaultValue="5"
-                required
-                className="input mt-1.5 font-bold"
-              />
-              <p className="text-[10px] text-slate-400 mt-1">
-                Dibatasi tgl 28 untuk bulan pendek.
-              </p>
-            </div>
-            <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tarif Sewa / Bulan (Rp) *
-              </label>
-              <input
-                type="number"
-                name="monthly_rent"
-                step="10000"
-                min="0"
-                defaultValue={selectedRoom ? selectedRoom.price : 650000}
-                required
-                className="input mt-1.5 font-bold text-emerald-600"
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn-secondary"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={loading || rooms.length === 0}
-              className="btn"
-            >
-              {loading ? "Memproses..." : "Aktifkan Kontrak Sewa"}
-            </button>
-          </div>
-        </form>
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="btn-secondary"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading || rooms.length === 0}
+                  className="btn"
+                >
+                  {loading ? "Memproses..." : "Aktifkan & Kirim Undangan"}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
       </div>
     </div>
   );
@@ -286,45 +453,439 @@ export function AddContractButton({
   );
 }
 
-export function TerminateContractButton({
+export function ResendInvitationButton({
   contractId,
-  roomId,
-  contractNo,
 }: {
   contractId: string;
-  roomId: string;
-  contractNo: string;
 }) {
   const [loading, setLoading] = useState(false);
+  const [modalResult, setModalResult] = useState<Extract<
+    ResendInvitationResult,
+    { success: true }
+  > | null>(null);
 
-  async function handleTerminate() {
-    if (
-      !confirm(
-        `Konfirmasi: Akhiri kontrak ${contractNo}? Status kamar akan kembali Kosong & siap disewakan kembali.`
-      )
-    )
-      return;
-
+  async function handleResend() {
     setLoading(true);
     try {
-      const res = await terminateContract(contractId, roomId);
-      if (res?.error) {
+      const res = await resendInvitation(contractId);
+      if ("error" in res) {
         alert(res.error);
+        return;
       }
+      setModalResult(res);
     } catch (err: any) {
-      alert(err.message || "Gagal mengakhiri kontrak.");
+      alert(err.message || "Gagal mengirim ulang undangan.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <button
-      onClick={handleTerminate}
-      disabled={loading}
-      className="btn-ghost"
-    >
-      {loading ? "..." : "Akhiri Kontrak"}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={handleResend}
+        disabled={loading}
+        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 active:scale-[0.98] transition-all duration-150 disabled:opacity-50"
+      >
+        <SendIcon className="w-3.5 h-3.5" />
+        {loading ? "Mengirim..." : "Kirim Ulang Undangan"}
+      </button>
+
+      {modalResult && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+          <div className="card w-full max-w-md bg-white p-6 shadow-2xl border border-slate-100 rounded-3xl">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-lg font-bold text-slate-900">
+                Status Kirim Ulang Undangan
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalResult(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+                aria-label="Tutup"
+              >
+                <CloseIcon className="w-4 h-4" />
+              </button>
+            </div>
+            <InvitationResultCard
+              title="Token lama dinonaktifkan & undangan baru dibuat"
+              contractNo={modalResult.contractNo}
+              email={modalResult.email}
+              inviteUrl={modalResult.inviteUrl}
+              emailSent={modalResult.emailSent}
+              emailMessage={modalResult.emailMessage}
+              onClose={() => setModalResult(null)}
+            />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function ExtendContractButton({
+  contractId,
+  contractNo,
+  roomCode,
+  startDate,
+  currentEndDate,
+}: {
+  contractId: string;
+  contractNo: string;
+  roomCode: string;
+  startDate: string;
+  currentEndDate: string | null;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"open_ended" | "shift_date">(
+    currentEndDate ? "shift_date" : "open_ended"
+  );
+  const [newEndDate, setNewEndDate] = useState(currentEndDate || "");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setSuccessMsg("");
+
+    const fd = new FormData();
+    fd.set("contract_id", contractId);
+    fd.set("extend_mode", mode);
+    if (mode === "shift_date") {
+      fd.set("new_end_date", newEndDate);
+    }
+
+    try {
+      const res = await extendContract(fd);
+      if ("error" in res) {
+        setError(res.error);
+        return;
+      }
+      setSuccessMsg(res.message);
+      router.refresh();
+    } catch (err: any) {
+      setError(err.message || "Gagal memperpanjang kontrak.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setError("");
+          setSuccessMsg("");
+          setMode(currentEndDate ? "shift_date" : "open_ended");
+          setNewEndDate(currentEndDate || "");
+          setOpen(true);
+        }}
+        className="inline-flex items-center gap-1.5 rounded-xl bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100 active:scale-[0.98] transition-all duration-150"
+      >
+        <CalendarIcon className="w-3.5 h-3.5" />
+        Perpanjang Kontrak
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+          <div className="card w-full max-w-md bg-white p-6 shadow-2xl border border-slate-100 rounded-3xl">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Perpanjang Kontrak Sewa
+                </h3>
+                <p className="text-xs text-slate-400 font-mono">
+                  {contractNo} • Kamar {roomCode}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+                aria-label="Tutup"
+              >
+                <CloseIcon className="w-4 h-4" />
+              </button>
+            </div>
+
+            {error && (
+              <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-red-50 p-3.5 text-xs font-medium text-red-700 border border-red-100">
+                <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+                <span className="leading-relaxed">{error}</span>
+              </div>
+            )}
+
+            {successMsg ? (
+              <div className="space-y-4">
+                <div className="flex items-start gap-2.5 rounded-xl bg-emerald-50 p-3.5 text-xs font-medium text-emerald-800 border border-emerald-200">
+                  <CheckCircleIcon className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                  <span className="leading-relaxed">{successMsg}</span>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="btn"
+                  >
+                    Selesai
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3 text-xs space-y-1 text-slate-600">
+                  <div>
+                    Mulai sewa: <b className="text-slate-800">{startDate}</b>
+                  </div>
+                  <div>
+                    Berakhir saat ini:{" "}
+                    <b className="text-slate-800">
+                      {currentEndDate ?? "Terbuka (Tanpa Batas Waktu)"}
+                    </b>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 text-xs">
+                  <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer hover:bg-slate-50">
+                    <input
+                      type="radio"
+                      name="extend_mode"
+                      value="open_ended"
+                      checked={mode === "open_ended"}
+                      onChange={() => setMode("open_ended")}
+                      className="mt-0.5 accent-emerald-600"
+                    />
+                    <div>
+                      <div className="font-bold text-slate-800">
+                        Opsi A: Sewa berlanjut tanpa batas waktu (Open-ended)
+                      </div>
+                      <div className="text-slate-500 mt-0.5">
+                        Mengosongkan tanggal selesai sehingga kontrak terus diperpanjang otomatis tiap bulan.
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 cursor-pointer hover:bg-slate-50">
+                    <input
+                      type="radio"
+                      name="extend_mode"
+                      value="shift_date"
+                      checked={mode === "shift_date"}
+                      onChange={() => setMode("shift_date")}
+                      className="mt-0.5 accent-emerald-600"
+                    />
+                    <div className="flex-1">
+                      <div className="font-bold text-slate-800">
+                        Opsi B: Geser tanggal berakhir ke tanggal lebih maju
+                      </div>
+                      <div className="text-slate-500 mt-0.5">
+                        Tetapkan tanggal selesai baru (tidak boleh bentrok dengan kontrak lain atau tagihan terbit).
+                      </div>
+                      {mode === "shift_date" && (
+                        <input
+                          type="date"
+                          required
+                          min={currentEndDate || startDate}
+                          value={newEndDate}
+                          onChange={(e) => setNewEndDate(e.target.value)}
+                          className="input mt-2.5 font-medium"
+                        />
+                      )}
+                    </div>
+                  </label>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="btn-secondary"
+                  >
+                    Batal
+                  </button>
+                  <button type="submit" disabled={loading} className="btn">
+                    {loading ? "Menyimpan..." : "Simpan Perpanjangan"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function TerminateContractButton({
+  contractId,
+  contractNo,
+  roomCode,
+  startDate,
+  currentEndDate,
+}: {
+  contractId: string;
+  contractNo: string;
+  roomCode: string;
+  startDate: string;
+  currentEndDate: string | null;
+}) {
+  const router = useRouter();
+  const todayWib = new Date().toLocaleDateString("en-CA", {
+    timeZone: "Asia/Jakarta",
+  });
+  const defaultEndDate = todayWib >= startDate ? todayWib : startDate;
+
+  const [open, setOpen] = useState(false);
+  const [endDate, setEndDate] = useState(defaultEndDate);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setSuccessMsg("");
+
+    const fd = new FormData();
+    fd.set("contract_id", contractId);
+    fd.set("end_date", endDate);
+
+    try {
+      const res = await terminateContract(fd);
+      if ("error" in res) {
+        setError(res.error);
+        return;
+      }
+      setSuccessMsg(res.message);
+      router.refresh();
+    } catch (err: any) {
+      setError(err.message || "Gagal mengakhiri kontrak.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setError("");
+          setSuccessMsg("");
+          setEndDate(defaultEndDate);
+          setOpen(true);
+        }}
+        className="btn-ghost"
+      >
+        Akhiri Kontrak
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+          <div className="card w-full max-w-md bg-white p-6 shadow-2xl border border-slate-100 rounded-3xl">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Akhiri Kontrak Sewa
+                </h3>
+                <p className="text-xs text-slate-400 font-mono">
+                  {contractNo} • Kamar {roomCode}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+                aria-label="Tutup"
+              >
+                <CloseIcon className="w-4 h-4" />
+              </button>
+            </div>
+
+            {error && (
+              <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-red-50 p-3.5 text-xs font-medium text-red-700 border border-red-100">
+                <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+                <span className="leading-relaxed">{error}</span>
+              </div>
+            )}
+
+            {successMsg ? (
+              <div className="space-y-4">
+                <div className="flex items-start gap-2.5 rounded-xl bg-emerald-50 p-3.5 text-xs font-medium text-emerald-800 border border-emerald-200">
+                  <CheckCircleIcon className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                  <span className="leading-relaxed">{successMsg}</span>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="btn"
+                  >
+                    Selesai
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3 text-xs space-y-1 text-slate-600">
+                  <div>
+                    Mulai sewa: <b className="text-slate-800">{startDate}</b>
+                  </div>
+                  <div>
+                    Berakhir saat ini:{" "}
+                    <b className="text-slate-800">
+                      {currentEndDate ?? "Terbuka (Bulanan)"}
+                    </b>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Hari Terakhir Aktif (Inklusif) *
+                  </label>
+                  <input
+                    type="date"
+                    name="end_date"
+                    required
+                    min={startDate}
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="input mt-1.5 font-medium"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+                    Jika tanggal yang dipilih adalah hari ini ({todayWib}) atau sebelumnya,
+                    kontrak langsung berakhir dan kamar kembali Kosong. Riwayat tagihan lama tetap dapat diakses penghuni.
+                  </p>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="btn-secondary"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-red-700 active:scale-[0.98] transition-all disabled:opacity-50"
+                  >
+                    {loading ? "Memproses..." : "Simpan & Akhiri Kontrak"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
