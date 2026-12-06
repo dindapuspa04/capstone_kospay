@@ -99,5 +99,17 @@ BEGIN
     (v_tenant_2, 'Pengingat Tagihan', 'telegram', 'terkirim', jsonb_build_object('message', 'Bukti pembayaran sewa Kamar A02 sebesar Rp 650.000 sedang diverifikasi oleh pemilik kos.'))
   ON CONFLICT DO NOTHING;
 
+  -- 8. Opsional: contoh undangan aktivasi untuk penghuni demo (hanya jika tabel tenant_invitations sudah dimigrasi)
+  IF to_regclass('public.tenant_invitations') IS NOT NULL THEN
+    INSERT INTO tenant_invitations (contract_id, email, token, expires_at)
+    VALUES (
+      v_contract_3,
+      'andi.pratama@example.com',
+      'demo_invite_token_andi_pratama_32chars_min_0001',
+      NOW() + interval '7 days'
+    )
+    ON CONFLICT (token) DO NOTHING;
+  END IF;
+
 END $$;
 

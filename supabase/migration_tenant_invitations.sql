@@ -1,10 +1,16 @@
 -- ========================================================================
--- MIGRASI KOSPAY: TABEL TENANT_INVITATIONS (INVITATION & AKTIVASI AKUN)
--- Jalankan script ini di Supabase SQL Editor setelah database_kospay_terbaru.sql
--- Script ini idempotent (aman dijalankan berulang kali)
+-- MIGRASI KOSPAY (TAHAP 1): TABEL TENANT_INVITATIONS & ALUR PROFILES
+-- Jalankan script ini di Supabase SQL Editor setelah schema.sql / database_kospay_terbaru.sql
+-- Script ini idempotent & aman untuk data yang sudah ada (tidak menghapus data lama)
 -- ========================================================================
 
--- 1. Pastikan fungsi helper is_owner() tersedia untuk kebijakan RLS
+-- 1. Pastikan tabel profiles mendukung pembuatan profil penghuni sebelum aktivasi Auth
+--    Saat kontrak dibuat oleh pemilik, profiles dapat dibuat dengan UUID acak terlebih dahulu,
+--    lalu saat penghuni aktivasi di /invite, profil ditautkan ke auth.users.id.
+ALTER TABLE profiles DROP CONSTRAINT IF EXISTS profiles_id_fkey;
+ALTER TABLE profiles ALTER COLUMN id SET DEFAULT gen_random_uuid();
+
+-- 2. Pastikan fungsi helper is_owner() tersedia untuk kebijakan RLS
 CREATE OR REPLACE FUNCTION is_owner()
 RETURNS boolean
 LANGUAGE sql
@@ -20,19 +26,23 @@ AS $$
   );
 $$;
 
--- 2. Tabel tenant_invitations
+-- 3. Tabel tenant_invitations
 CREATE TABLE IF NOT EXISTS tenant_invitations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  contract_id uuid NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
   email text NOT NULL,
   token text UNIQUE NOT NULL CHECK (char_length(token) >= 32),
+  contract_id uuid NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
   expires_at timestamptz NOT NULL DEFAULT (now() + interval '7 days'),
   used_at timestamptz,
   created_by uuid REFERENCES profiles(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Indeks untuk pencarian token & status undangan per kontrak
+-- Pastikan kolom & constraint tetap konsisten jika tabel sudah pernah dibuat sebelumnya
+ALTER TABLE tenant_invitations
+  ALTER COLUMN expires_at SET DEFAULT (now() + interval '7 days');
+
+-- Indeks untuk pencarian cepat berdasarkan token, kontrak, dan email
 CREATE INDEX IF NOT EXISTS idx_tenant_invitations_contract_id
   ON tenant_invitations(contract_id);
 
@@ -42,10 +52,9 @@ CREATE INDEX IF NOT EXISTS idx_tenant_invitations_token
 CREATE INDEX IF NOT EXISTS idx_tenant_invitations_email
   ON tenant_invitations(lower(email));
 
--- 3. Aktifkan Row Level Security (RLS)
--- Catatan:
--- - Hanya role 'owner' yang dapat mengakses tabel ini melalui client/server session biasa.
--- - Validasi dan konsumsi token pada /invite dilakukan di server menggunakan SUPABASE_SERVICE_ROLE_KEY.
+-- 4. Kebijakan Row Level Security (RLS) pada tenant_invitations
+--    - Hanya role 'owner' yang dapat SELECT/INSERT/UPDATE/DELETE melalui session Admin.
+--    - Validasi dan konsumsi token (used_at) di /invite dilakukan server-side via SUPABASE_SERVICE_ROLE_KEY.
 ALTER TABLE tenant_invitations ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS p_tenant_invitations_owner_select ON tenant_invitations;
