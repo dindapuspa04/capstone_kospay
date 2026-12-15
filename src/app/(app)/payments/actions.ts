@@ -43,7 +43,9 @@ async function getTenantChatInfoForPayment(paymentId: string): Promise<{
   }
 }
 
-async function requireOwnerSession() {
+async function requireOwnerSession(): Promise<
+  { sb: ReturnType<typeof supabaseServer>; userId: string } | { error: string }
+> {
   const sb = supabaseServer();
   const {
     data: { user },
