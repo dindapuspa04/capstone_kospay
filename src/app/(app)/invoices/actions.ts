@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseServer } from "@/lib/supabase/server";
 
 export async function generateMonthlyInvoices(period: string) {
+  await requireInvoiceOwner();
   const sb = supabaseAdmin();
 
   // Get all active contracts with their rooms
@@ -76,6 +78,7 @@ export async function generateMonthlyInvoices(period: string) {
 }
 
 export async function createManualInvoice(formData: FormData) {
+  await requireInvoiceOwner();
   const sb = supabaseAdmin();
   const contractId = String(formData.get("contract_id") || "").trim();
   const period = String(formData.get("period") || "").trim();
@@ -131,6 +134,7 @@ export async function createManualInvoice(formData: FormData) {
 }
 
 export async function markAsPaid(invoiceId: string) {
+  await requireInvoiceOwner();
   const sb = supabaseAdmin();
 
   // Get invoice details
@@ -222,5 +226,21 @@ async function getInvoiceComposition(
 
   const principal = itemsSnapshot.reduce((sum, item) => sum + item.amount, 0);
   return { principal, itemsSnapshot };
+}
+
+async function requireInvoiceOwner(): Promise<void> {
+  const session = supabaseServer();
+  const { data: { user } } = await session.auth.getUser();
+  if (!user) throw new Error("Sesi login berakhir. Silakan masuk kembali.");
+
+  const admin = supabaseAdmin();
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profile?.role !== "owner") {
+    throw new Error("Akses ditolak. Hanya pemilik kos yang dapat mengelola tagihan.");
+  }
 }
 

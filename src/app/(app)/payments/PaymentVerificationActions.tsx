@@ -20,10 +20,12 @@ export function PaymentVerificationActions({
   paymentId,
   invoiceNo,
   tenantName,
+  canApprove,
 }: {
   paymentId: string;
   invoiceNo: string;
   tenantName: string;
+  canApprove: boolean;
 }) {
   const router = useRouter();
   const [approving, setApproving] = useState(false);
@@ -31,6 +33,7 @@ export function PaymentVerificationActions({
   const [reason, setReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
   const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
 
   async function handleApprove() {
     setError("");
@@ -41,6 +44,7 @@ export function PaymentVerificationActions({
         setError(res.error);
         return;
       }
+      setFeedback(res.message);
       router.refresh();
     } catch (err: any) {
       setError(err?.message || "Gagal menyetujui pembayaran.");
@@ -66,6 +70,7 @@ export function PaymentVerificationActions({
         setError(res.error);
         return;
       }
+      setFeedback(res.message);
       setRejectOpen(false);
       setReason("");
       router.refresh();
@@ -82,6 +87,11 @@ export function PaymentVerificationActions({
         <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-xs font-medium text-red-700 border border-red-100">
           <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
           <span>{error}</span>
+        </div>
+      )}
+      {feedback && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+          {feedback}
         </div>
       )}
 
@@ -103,8 +113,11 @@ export function PaymentVerificationActions({
         <button
           type="button"
           onClick={handleApprove}
-          disabled={approving}
-          className="btn flex-1 py-2.5 shadow-sm inline-flex items-center justify-center gap-1.5"
+          disabled={approving || !canApprove}
+          title={
+            !canApprove ? "Nominal transfer berbeda dari total tagihan" : undefined
+          }
+          className="btn flex-1 py-2.5 shadow-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <CheckCircleIcon className="w-3.5 h-3.5" />
           {approving ? "Memproses..." : "Setujui (Lunas)"}
@@ -137,6 +150,12 @@ export function PaymentVerificationActions({
               <div className="mb-4 flex items-start gap-2 rounded-xl bg-red-50 p-3 text-xs font-medium text-red-700 border border-red-100">
                 <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
                 <span>{error}</span>
+              </div>
+            )}
+            {feedback && (
+              <div className="mb-4 flex items-start gap-2 rounded-xl bg-green-50 p-3 text-xs font-medium text-green-700 border border-green-100">
+                <CheckCircleIcon className="w-4 h-4 shrink-0 text-green-500 mt-0.5" />
+                <span>{feedback}</span>
               </div>
             )}
 

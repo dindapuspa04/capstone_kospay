@@ -7,7 +7,9 @@ export async function notifyTenant(chatId: number, text: string): Promise<boolea
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: chatId, text }),
     });
-    return res.ok;
+    if (!res.ok) return false;
+    const result = await res.json().catch(() => null);
+    return result?.ok === true;
   } catch {
     return false;
   }

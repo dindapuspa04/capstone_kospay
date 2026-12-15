@@ -16,7 +16,11 @@ export default async function AppLayout({
     .from("profiles")
     .select("full_name,role")
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
+
+  if (me?.role !== "owner") {
+    redirect(process.env.PORTAL_URL || "http://localhost:3001");
+  }
 
   const { count } = await sb
     .from("payments")

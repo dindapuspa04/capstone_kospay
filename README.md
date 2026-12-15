@@ -12,19 +12,33 @@ Stack: Next.js 14 (App Router) · TypeScript · Tailwind CSS · Supabase (Postgr
 - **Portal Penghuni**: Unggah bukti transfer sewa mandiri dan riwayat tagihan.
 
 ## Setup & Demo Data
-1. Salin `.env.example` ke `.env.local` (Admin App) dan `kospay-user/.env.example` ke `kospay-user/.env.local` (Portal Penghuni), lalu isi kredensial Supabase Anda (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
-2. Jalankan `supabase/database_kospay_terbaru.sql` (atau `supabase/schema.sql`), lalu jalankan migrasi tambahan berurutan:
+1. Salin `.env.example` ke `.env.local` untuk Admin dan `kospay-user/.env.example` ke `kospay-user/.env.local` untuk Portal Penghuni. Isi kedua file dengan `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` dari proyek yang sama.
+   - Admin juga memerlukan `SUPABASE_SERVICE_ROLE_KEY` untuk operasi server-only, `PORTAL_URL=http://localhost:3001`, dan opsional `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET`.
+   - Email undangan opsional: isi `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, dan `SMTP_FROM`. Tanpa SMTP, UI tetap menyediakan tautan undangan untuk disalin dan dikirim manual.
+   - Portal menggunakan `SUPABASE_SERVICE_ROLE_KEY` hanya di server untuk operasi upload terverifikasi; jangan pernah menamai secret sebagai `NEXT_PUBLIC_*`, commit `.env.local`, atau bagikan nilainya.
+2. Jalankan `supabase/database_kospay_terbaru.sql` (atau `supabase/schema.sql`), lalu jalankan migrasi tambahan **berurutan**:
    - `supabase/migration_tenant_invitations.sql` (tabel `tenant_invitations` + RLS + penyesuaian `profiles`)
    - `supabase/migration_portal_features.sql` (kolom foto/catatan keluhan & `telegram_link_codes`)
    - `supabase/migration_addon_catalog.sql` (katalog fasilitas add-on)
    - `supabase/migration_contract_addons.sql` (penugasan add-on dan snapshot harga kontrak)
    - `supabase/migration_invoice_breakdown.sql` (snapshot rincian item invoice)
    - `supabase/migration_invoice_scheduler.sql` (fungsi idempotent & jadwal `pg_cron` tagihan otomatis)
-3. *(Opsional)* Jalankan `supabase/isi_data_simulasi.sql` atau `supabase/seed_demo_data.sql` untuk data demo.
-4. Buat bucket Storage privat bernama `receipts`.
-5. Jalankan kedua aplikasi:
+   - Terakhir, jalankan `supabase/migration_stage8_rls.sql`. Wajib untuk mengaktifkan kembali RLS pada instalasi all-in-one dan memperketat policy instalasi `schema.sql`.
+3. *(Opsional)* Jalankan `supabase/isi_data_simulasi.sql` atau `supabase/seed_demo_data.sql` hanya di database demo/disposable; skrip dapat menghapus atau mengisi data contoh.
+4. Buat bucket Storage privat bernama `receipts` jika belum tersedia.
+5. Jalankan kedua aplikasi dari root repository:
    - Admin App: `npm run dev` → `http://localhost:3000`
    - Portal Penghuni: `npm --prefix kospay-user run dev` → `http://localhost:3001`
+
+## Demo End-to-End
+
+1. Masuk ke Admin di `http://localhost:3000` dengan akun yang `profiles.role`-nya `owner`. Buat kontrak untuk kamar kosong dan isi email penghuni.
+2. Jika SMTP berhasil, buka tautan email. Jika tidak, salin tautan undangan yang ditampilkan Admin dan buka di browser. Selesaikan aktivasi akun penghuni.
+3. Buka `http://localhost:3001`, masuk sebagai tenant, pastikan halaman portal menampilkan invoice pertama beserta rincian sewa/add-on.
+4. Upload bukti transfer dengan tanggal transfer yang valid. Di Admin, tinjau pembayaran: nominal cocok bisa disetujui; nominal tidak cocok harus ditolak dengan alasan.
+5. Pastikan hasil verifikasi tercatat di `notification_logs`; jika Telegram tidak tersedia/gagal, pembayaran tetap tersimpan dan UI menyatakan notifikasi tidak terkirim.
+6. Di Admin, uji perpanjangan/ubah akhir kontrak. Tanggal yang overlap atau bertentangan dengan invoice yang sudah terbit harus ditolak.
+7. Pastikan akun owner yang membuka portal tenant tidak diperlakukan sebagai penghuni; akses Admin untuk tenant dialihkan ke Portal Penghuni.
 
 ## Environment Variables Undangan & Email (Tahap 2)
 Konfigurasi di `.env.local` pada root Admin App (`capstone_kospay/.env.local`):

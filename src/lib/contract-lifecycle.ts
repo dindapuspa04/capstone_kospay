@@ -40,29 +40,20 @@ export function getTodayWibIso(now: Date = new Date()): string {
 }
 
 /**
- * Checks whether any invoice on the contract was issued (either by its billing period
- * issue date `due_date - 5 days` or its `created_at` WIB date for that/future period)
- * after the proposed `endDate` (inclusive last active day).
+ * Checks whether any invoice on the contract was issued after the proposed
+ * `endDate` (inclusive last active day). `created_at` is authoritative when
+ * available; `due_date - 5 days` is retained as a fallback for legacy rows.
  */
 export function findConflictingInvoicesAfterEndDate(
   invoices: ReadonlyArray<InvoiceIssueCheckRow>,
   proposedEndDate: string
 ): InvoiceIssueCheckRow[] {
-  const endPeriod = proposedEndDate.slice(0, 7);
-
   return invoices.filter((inv) => {
-    const periodIssueDate = addCalendarDays(inv.due_date, -5);
-    if (periodIssueDate > proposedEndDate) {
-      return true;
-    }
-
     if (inv.created_at) {
       const createdWib = toWibDateIso(inv.created_at);
-      if (inv.period >= endPeriod && createdWib > proposedEndDate) {
-        return true;
-      }
+      return createdWib > proposedEndDate;
     }
 
-    return false;
+    return addCalendarDays(inv.due_date, -5) > proposedEndDate;
   });
 }

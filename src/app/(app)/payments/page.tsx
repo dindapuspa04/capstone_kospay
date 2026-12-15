@@ -15,7 +15,7 @@ export default async function Payments() {
   const { data } = await sb
     .from("payments")
     .select(
-      "id,amount,transfer_at,proof_url,invoices(invoice_no,rent,due_date,contracts(rooms(code,wing,floor),profiles(full_name,telegram_chat_id,phone)))"
+      "id,amount,transfer_at,proof_url,invoices(invoice_no,rent,items_snapshot,due_date,contracts(rooms(code,wing,floor),profiles(full_name,telegram_chat_id,phone)))"
     )
     .eq("status", "menunggu")
     .order("transfer_at");
@@ -94,9 +94,20 @@ export default async function Payments() {
 
               {/* Rincian Tagihan & Aksi */}
               <div className="rounded-2xl bg-slate-50/80 p-5 border border-slate-200/70 space-y-3 text-sm">
-                <div className="flex justify-between text-slate-600">
-                  <span>Sewa Pokok</span>
-                  <span className="font-semibold text-slate-800">{rupiah(inv.rent)}</span>
+                <div className="space-y-1.5">
+                  {Array.isArray(inv.items_snapshot) && inv.items_snapshot.length > 0 ? (
+                    inv.items_snapshot.map((item: { name: string; amount: number }, index: number) => (
+                      <div key={`${item.name}-${index}`} className="flex justify-between text-slate-600">
+                        <span>{item.name}</span>
+                        <span className="font-semibold text-slate-800">{rupiah(Number(item.amount))}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="flex justify-between text-slate-600">
+                      <span>Sewa Pokok</span>
+                      <span className="font-semibold text-slate-800">{rupiah(inv.rent)}</span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>Jatuh Tempo</span>
@@ -145,6 +156,7 @@ export default async function Payments() {
                   paymentId={p.id}
                   invoiceNo={inv?.invoice_no ?? "-"}
                   tenantName={tenant?.full_name ?? "Penghuni"}
+                  canApprove={match}
                 />
               </div>
             </div>

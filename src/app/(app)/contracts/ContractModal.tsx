@@ -79,14 +79,16 @@ function InvitationResultCard({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
 
   async function handleCopy() {
+    setCopyError(false);
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback ignored if clipboard API unavailable
+      setCopyError(true);
     }
   }
 
@@ -107,6 +109,11 @@ function InvitationResultCard({
         <div className="space-y-1">
           <div className="font-bold text-sm">{title}</div>
           <p className="leading-relaxed">{emailMessage}</p>
+          {!emailSent && (
+            <p className="leading-relaxed font-semibold">
+              Email belum terkirim. Salin tautan di bawah dan kirimkan langsung kepada penghuni.
+            </p>
+          )}
         </div>
       </div>
 
@@ -139,6 +146,11 @@ function InvitationResultCard({
               {copied ? "Tersalin!" : "Salin"}
             </button>
           </div>
+          {copyError && (
+            <p className="text-[11px] text-amber-700">
+              Tidak bisa menyalin otomatis. Pilih tautan pada kolom, lalu salin secara manual.
+            </p>
+          )}
         </div>
       </div>
 
@@ -640,6 +652,12 @@ export function ExtendContractButton({
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  const minExtensionDate = currentEndDate
+    ? new Date(Date.parse(`${currentEndDate}T00:00:00Z`) + 86_400_000)
+        .toISOString()
+        .slice(0, 10)
+    : startDate;
+
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
@@ -784,7 +802,7 @@ export function ExtendContractButton({
                         <input
                           type="date"
                           required
-                          min={currentEndDate || startDate}
+                          min={minExtensionDate}
                           value={newEndDate}
                           onChange={(e) => setNewEndDate(e.target.value)}
                           className="input mt-2.5 font-medium"
@@ -1016,13 +1034,13 @@ export function ManageContractAddonsButton({
 
   const activeItems = contractAddons.filter((ca) => ca.active_to === null);
   const inactiveItems = contractAddons.filter((ca) => ca.active_to !== null);
-  const activeAddonIds = new Set(activeItems.map((ca) => ca.addon_id));
-  const availableToAdd = catalogAddons.filter((a) => !activeAddonIds.has(a.id));
+
+  const availableToAdd = catalogAddons.filter(
+    (ca) => !contractAddons.find((cca) => cca.addon_id === ca.id && cca.active_to === null)
+  );
 
   async function handleAddAddon(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!selectedAddonId) return;
-
     setLoading(true);
     setError("");
     setFeedback("");

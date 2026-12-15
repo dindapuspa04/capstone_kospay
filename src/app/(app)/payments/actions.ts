@@ -16,30 +16,33 @@ export type PaymentReviewResult =
 async function getTenantChatInfoForPayment(paymentId: string): Promise<{
   chatId: number | null;
   invoiceNo: string | null;
+  tenantId: string | null;
 }> {
   try {
     const admin = supabaseAdmin();
     const { data } = await admin
       .from("payments")
       .select(
-        "id, invoices(invoice_no, contracts(profiles(telegram_chat_id)))"
+        "id, invoices(invoice_no, contracts(profiles(id, telegram_chat_id)))"
       )
       .eq("id", paymentId)
       .maybeSingle();
 
     const inv = data?.invoices as unknown as {
       invoice_no?: string;
-      contracts?: { profiles?: { telegram_chat_id?: number | null } | null } | null;
+      contracts?: { profiles?: { id?: string; telegram_chat_id?: number | null } | null } | null;
     } | null;
 
-    const rawChatId = inv?.contracts?.profiles?.telegram_chat_id;
+    const profile = inv?.contracts?.profiles;
+    const rawChatId = profile?.telegram_chat_id;
     return {
       chatId:
         rawChatId !== null && rawChatId !== undefined ? Number(rawChatId) : null,
       invoiceNo: inv?.invoice_no ?? null,
+      tenantId: profile?.id ?? null,
     };
   } catch {
-    return { chatId: null, invoiceNo: null };
+    return { chatId: null, invoiceNo: null, tenantId: null };
   }
 }
 
@@ -82,19 +85,7 @@ export async function approvePayment(
     return { error: error.message };
   }
 
-  let notified = false;
-  try {
-    const { chatId, invoiceNo } = await getTenantChatInfoForPayment(id);
-    if (chatId) {
-      const invLabel = invoiceNo ? ` (${invoiceNo})` : "";
-      notified = await notifyTenant(
-        chatId,
-        `✅ Pembayaran sewa Anda${invLabel} telah diverifikasi lunas. Kuitansi tersedia di portal.`
-      );
-    }
-  } catch {
-    notified = false;
-  }
+  const notified = await notifyAndLogReview(id, "disetujui");
 
   revalidatePath("/payments");
   revalidatePath("/invoices");
@@ -134,19 +125,7 @@ export async function rejectPayment(
     return { error: error.message };
   }
 
-  let notified = false;
-  try {
-    const { chatId, invoiceNo } = await getTenantChatInfoForPayment(id);
-    if (chatId) {
-      const invLabel = invoiceNo ? ` (${invoiceNo})` : "";
-      notified = await notifyTenant(
-        chatId,
-        `❌ Bukti pembayaran${invLabel} ditolak. Alasan: ${cleanNote}. Silakan unggah ulang bukti transfer yang jelas.`
-      );
-    }
-  } catch {
-    notified = false;
-  }
+  const notified = await notifyAndLogReview(id, "ditolak", cleanNote);
 
   revalidatePath("/payments");
   revalidatePath("/invoices");
@@ -156,7 +135,46 @@ export async function rejectPayment(
     success: true,
     notified,
     message: notified
-      ? "Bukti pembayaran ditolak dan notifikasi Telegram terkirim."
-      : "Bukti pembayaran ditolak dengan alasan tercatat.",
+      ? "Bukti ditolak, alasan tersimpan, dan notifikasi Telegram terkirim."
+      : "Bukti ditolak dan alasan tersimpan. Notifikasi Telegram tidak terkirim; perubahan tetap tersimpan.",
   };
+}
+
+async function notifyAndLogReview(
+  paymentId: string,
+  outcome: "disetujui" | "ditolak",
+  rejectionNote?: string
+): Promise<boolean> {
+  const { chatId, invoiceNo, tenantId } = await getTenantChatInfoForPayment(paymentId);
+  const invoiceLabel = invoiceNo ? ` ${invoiceNo}` : "";
+  const text = outcome === "disetujui"
+    ? `Pembayaran${invoiceLabel} telah diverifikasi dan dinyatakan lunas. Terima kasih.`
+    : `Bukti pembayaran${invoiceLabel} belum dapat disetujui. Alasan: ${rejectionNote}. Silakan unggah ulang bukti yang jelas.`;
+
+  const delivered = chatId ? await notifyTenant(chatId, text) : false;
+  const deliveryStatus = delivered
+    ? "terkirim"
+    : chatId
+      ? "gagal"
+      : "tidak_tersedia";
+
+  try {
+    await supabaseAdmin().from("notification_logs").insert({
+      tenant_id: tenantId,
+      kind: "Hasil Verifikasi Pembayaran",
+      channel: chatId ? "telegram" : "sistem",
+      status: deliveryStatus,
+      payload: {
+        payment_id: paymentId,
+        invoice_no: invoiceNo,
+        outcome,
+        rejection_reason: outcome === "ditolak" ? rejectionNote : null,
+        message: text,
+      },
+    });
+  } catch {
+    // Notification/audit failures must never undo a payment decision.
+  }
+
+  return delivered;
 }
