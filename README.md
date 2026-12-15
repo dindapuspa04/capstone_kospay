@@ -13,10 +13,13 @@ Stack: Next.js 14 (App Router) · TypeScript · Tailwind CSS · Supabase (Postgr
 
 ## Setup & Demo Data
 1. Salin `.env.example` ke `.env.local` (Admin App) dan `kospay-user/.env.example` ke `kospay-user/.env.local` (Portal Penghuni), lalu isi kredensial Supabase Anda (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
-2. Jalankan `supabase/database_kospay_terbaru.sql` (atau `supabase/schema.sql`), lalu jalankan migrasi tambahan:
+2. Jalankan `supabase/database_kospay_terbaru.sql` (atau `supabase/schema.sql`), lalu jalankan migrasi tambahan berurutan:
    - `supabase/migration_tenant_invitations.sql` (tabel `tenant_invitations` + RLS + penyesuaian `profiles`)
    - `supabase/migration_portal_features.sql` (kolom foto/catatan keluhan & `telegram_link_codes`)
-   - `supabase/migration_invoice_scheduler.sql` (fungsi & jadwal `pg_cron` tagihan otomatis)
+   - `supabase/migration_addon_catalog.sql` (katalog fasilitas add-on)
+   - `supabase/migration_contract_addons.sql` (penugasan add-on dan snapshot harga kontrak)
+   - `supabase/migration_invoice_breakdown.sql` (snapshot rincian item invoice)
+   - `supabase/migration_invoice_scheduler.sql` (fungsi idempotent & jadwal `pg_cron` tagihan otomatis)
 3. *(Opsional)* Jalankan `supabase/isi_data_simulasi.sql` atau `supabase/seed_demo_data.sql` untuk data demo.
 4. Buat bucket Storage privat bernama `receipts`.
 5. Jalankan kedua aplikasi:
@@ -35,3 +38,30 @@ Konfigurasi di `.env.local` pada root Admin App (`capstone_kospay/.env.local`):
   - `SMTP_FROM`: Alamat pengirim yang tampil di email (contoh: `"KosPay <noreply@kospay.id>"`)
 
 > Jika variabel `SMTP_*` belum diatur atau pengiriman gagal, pembuatan kontrak, token `tenant_invitations`, dan tagihan pertama **tetap tersimpan**, UI Admin akan menampilkan peringatan status pengiriman beserta tautan undangan yang dapat disalin manual.
+
+## Demo Manual Scheduler Tagihan (Tahap 7)
+
+`generate_monthly_invoices(date)` menerbitkan invoice untuk kontrak yang tanggal penerbitannya cocok dengan tanggal masuk (invoice pertama) atau `min(due_day, 28)` (invoice berulang). Invoice pertama kontrak baru tetap mengikuti tanggal masuk; jika masuk tanggal 29–31, invoice berulang pertamanya pada tanggal 28 bulan berikutnya. Add-on yang aktif pada periode ditambahkan berdasarkan `price_snapshot` dan disimpan dalam `items_snapshot`.
+
+Untuk demo idempotensi di Supabase SQL Editor:
+
+1. Pilih kontrak aktif untuk pengujian yang belum memiliki invoice pada periode target. Untuk invoice berulang, target tanggal harus sama dengan `min(due_day, 28)` dan periodenya setelah bulan mulai kontrak. Gunakan kontrak uji agar tidak membuat invoice demo pada data penghuni sebenarnya.
+2. Jalankan fungsi dua kali dengan **tanggal target yang sama** (contoh tanggal di bawah hanya contoh; sesuaikan dengan kontrak uji):
+
+   ```sql
+   SELECT public.generate_monthly_invoices('2026-12-28'::date);
+   SELECT public.generate_monthly_invoices('2026-12-28'::date);
+   ```
+
+   Hasil pemanggilan pertama adalah jumlah invoice yang baru dibuat; pemanggilan kedua harus menghasilkan `0`.
+3. Pastikan hanya ada satu baris untuk pasangan kontrak/periode dan cek snapshot itemnya:
+
+   ```sql
+   SELECT contract_id, period,
+          count(*) OVER (PARTITION BY contract_id, period) AS invoice_count,
+          rent AS principal, items_snapshot
+   FROM public.invoices
+   WHERE period = '2026-12';
+   ```
+
+Fungsi juga dijadwalkan harian melalui `pg_cron` jika extension tersedia. Jika tidak tersedia, pemanggilan manual di atas tetap dapat digunakan untuk demo; jalankan migration breakdown sebelum migration scheduler.
