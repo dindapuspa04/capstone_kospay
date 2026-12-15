@@ -120,6 +120,14 @@ export async function createContract(
   const endDate = endDateRaw || null;
   const rentRaw = String(formData.get("monthly_rent") || "").trim();
   const monthlyRent = rentRaw ? Number(rentRaw) : 600000;
+  const selectedAddonIds = Array.from(
+    new Set(
+      formData
+        .getAll("addon_ids")
+        .map((v) => String(v).trim())
+        .filter(Boolean)
+    )
+  );
 
   // Server-side validation
   if (!roomId) {
@@ -183,10 +191,45 @@ export async function createContract(
     };
   }
 
+  let selectedAddons: Array<{ id: string; name: string; monthly_price: number }> = [];
+  if (selectedAddonIds.length > 0) {
+    const { data: catalogRows, error: addonFetchErr } = await sb
+      .from("addon_catalog")
+      .select("id, name, monthly_price")
+      .in("id", selectedAddonIds)
+      .eq("is_active", true);
+
+    if (addonFetchErr) {
+      if (addonFetchErr.code === "42P01") {
+        return {
+          error:
+            "Tabel addon_catalog belum tersedia. Jalankan migrasi supabase/migration_addon_catalog.sql terlebih dahulu.",
+        };
+      }
+      return {
+        error: "Gagal memuat katalog add-on: " + addonFetchErr.message,
+      };
+    }
+
+    selectedAddons = (catalogRows ?? []) as Array<{
+      id: string;
+      name: string;
+      monthly_price: number;
+    }>;
+
+    if (selectedAddons.length !== selectedAddonIds.length) {
+      return {
+        error:
+          "Sebagian fasilitas add-on yang dipilih sudah nonaktif atau tidak ditemukan.",
+      };
+    }
+  }
+
   let tenantId = existingTenantId;
   let tenantName = newTenantName;
   let createdProfileId: string | null = null;
   let createdContractId: string | null = null;
+  let createdContractAddons = false;
   let createdInvitationId: string | null = null;
   let createdInvoiceId: string | null = null;
   let roomMarkedOccupied = false;
@@ -200,6 +243,9 @@ export async function createContract(
     }
     if (createdInvitationId) {
       await sb.from("tenant_invitations").delete().eq("id", createdInvitationId);
+    }
+    if (createdContractAddons && createdContractId) {
+      await sb.from("contract_addons").delete().eq("contract_id", createdContractId);
     }
     if (createdContractId) {
       await sb.from("contracts").delete().eq("id", createdContractId);
@@ -290,6 +336,36 @@ export async function createContract(
     };
   }
   createdContractId = newContract.id;
+
+  // 1b. Insert selected contract_addons with price_snapshot & active_from = start_date
+  if (selectedAddons.length > 0) {
+    const addonPayload = selectedAddons.map((addon) => ({
+      contract_id: newContract.id,
+      addon_id: addon.id,
+      price_snapshot: Number(addon.monthly_price),
+      active_from: startDate,
+      active_to: null,
+    }));
+
+    const { error: contractAddonErr } = await sb
+      .from("contract_addons")
+      .insert(addonPayload);
+
+    if (contractAddonErr) {
+      await rollbackAll();
+      if (contractAddonErr.code === "42P01") {
+        return {
+          error:
+            "Tabel contract_addons belum tersedia. Jalankan migrasi supabase/migration_contract_addons.sql di Supabase SQL Editor terlebih dahulu.",
+        };
+      }
+      return {
+        error:
+          "Gagal menyimpan add-on kontrak: " + contractAddonErr.message,
+      };
+    }
+    createdContractAddons = true;
+  }
 
   // 2. Insert tenant_invitations row (token >= 32 chars, expires in 7 days)
   const token = generateInvitationToken();
@@ -781,5 +857,165 @@ export async function terminateContract(
     message: shouldDeactivateNow
       ? `Kontrak ${contract.contract_no} diakhiri pada ${proposedEndDate}. Kamar kembali Kosong dan riwayat tagihan tetap tersimpan.`
       : `Tanggal akhir kontrak ${contract.contract_no} ditetapkan pada ${proposedEndDate}. Kontrak tetap aktif hingga tanggal tersebut dan riwayat tagihan tetap tersimpan.`,
+  };
+}
+
+export async function addContractAddon(
+  formData: FormData
+): Promise<ContractUpdateResult> {
+  const ownerCheck = await requireOwner();
+  if ("error" in ownerCheck) {
+    return { error: ownerCheck.error };
+  }
+
+  const contractId = String(formData.get("contract_id") || "").trim();
+  const addonId = String(formData.get("addon_id") || "").trim();
+  const activeFrom =
+    String(formData.get("active_from") || "").trim() || getTodayWibIso();
+
+  if (!contractId || !addonId) {
+    return { error: "Pilih kontrak dan item add-on yang valid." };
+  }
+  if (!isIsoDateString(activeFrom)) {
+    return { error: "Tanggal mulai aktif add-on tidak valid." };
+  }
+
+  const sb = supabaseAdmin();
+
+  const [{ data: contract }, { data: addon }] = await Promise.all([
+    sb
+      .from("contracts")
+      .select("id, contract_no, start_date, end_date, active")
+      .eq("id", contractId)
+      .maybeSingle(),
+    sb
+      .from("addon_catalog")
+      .select("id, name, monthly_price, is_active")
+      .eq("id", addonId)
+      .maybeSingle(),
+  ]);
+
+  if (!contract) {
+    return { error: "Kontrak tidak ditemukan." };
+  }
+  if (!contract.active) {
+    return { error: "Add-on hanya dapat ditambahkan pada kontrak yang aktif." };
+  }
+  if (activeFrom < contract.start_date) {
+    return {
+      error: `Tanggal mulai aktif add-on tidak boleh lebih awal dari tanggal mulai kontrak (${contract.start_date}).`,
+    };
+  }
+  if (contract.end_date && activeFrom > contract.end_date) {
+    return {
+      error: `Tanggal mulai aktif add-on tidak boleh melewati tanggal berakhir kontrak (${contract.end_date}).`,
+    };
+  }
+  if (!addon || !addon.is_active) {
+    return { error: "Add-on tidak ditemukan atau sedang nonaktif di katalog." };
+  }
+
+  const { error: insertErr } = await sb.from("contract_addons").insert({
+    contract_id: contract.id,
+    addon_id: addon.id,
+    price_snapshot: Number(addon.monthly_price),
+    active_from: activeFrom,
+    active_to: null,
+  });
+
+  if (insertErr) {
+    if (insertErr.code === "23505") {
+      return {
+        error: `Add-on "${addon.name}" sudah aktif pada kontrak ini.`,
+      };
+    }
+    if (insertErr.code === "42P01") {
+      return {
+        error:
+          "Tabel contract_addons belum tersedia. Jalankan migrasi supabase/migration_contract_addons.sql terlebih dahulu.",
+      };
+    }
+    return { error: "Gagal menambahkan add-on: " + insertErr.message };
+  }
+
+  revalidatePath("/contracts");
+  return {
+    success: true,
+    message: `Add-on "${addon.name}" ditambahkan mulai ${activeFrom} (tagihan yang sudah terbit tidak diubah).`,
+  };
+}
+
+export async function deactivateContractAddon(
+  formData: FormData
+): Promise<ContractUpdateResult> {
+  const ownerCheck = await requireOwner();
+  if ("error" in ownerCheck) {
+    return { error: ownerCheck.error };
+  }
+
+  const contractAddonId = String(formData.get("contract_addon_id") || "").trim();
+  const activeTo =
+    String(formData.get("active_to") || "").trim() || getTodayWibIso();
+
+  if (!contractAddonId) {
+    return { error: "ID add-on kontrak tidak valid." };
+  }
+  if (!isIsoDateString(activeTo)) {
+    return { error: "Tanggal nonaktif add-on tidak valid." };
+  }
+
+  const sb = supabaseAdmin();
+
+  const { data: row, error: fetchErr } = await sb
+    .from("contract_addons")
+    .select(
+      "id, contract_id, active_from, active_to, addon_catalog(name), contracts(id, active, end_date)"
+    )
+    .eq("id", contractAddonId)
+    .maybeSingle();
+
+  if (fetchErr || !row) {
+    return { error: "Data add-on kontrak tidak ditemukan." };
+  }
+
+  const contractObj = row.contracts as unknown as {
+    id: string;
+    active: boolean;
+    end_date: string | null;
+  } | null;
+  if (!contractObj?.active) {
+    return { error: "Kontrak sudah berakhir." };
+  }
+  if (row.active_to !== null) {
+    return { error: "Add-on ini sudah dinonaktifkan sebelumnya." };
+  }
+  if (activeTo < row.active_from) {
+    return {
+      error: `Tanggal nonaktif tidak boleh lebih awal dari tanggal mulai add-on (${row.active_from}).`,
+    };
+  }
+  if (contractObj.end_date && activeTo > contractObj.end_date) {
+    return {
+      error: `Tanggal nonaktif tidak boleh melewati tanggal berakhir kontrak (${contractObj.end_date}).`,
+    };
+  }
+
+  const { error: updateErr } = await sb
+    .from("contract_addons")
+    .update({ active_to: activeTo })
+    .eq("id", row.id)
+    .is("active_to", null);
+
+  if (updateErr) {
+    return { error: "Gagal menonaktifkan add-on: " + updateErr.message };
+  }
+
+  const addonName =
+    (row.addon_catalog as unknown as { name?: string } | null)?.name ?? "Add-on";
+
+  revalidatePath("/contracts");
+  return {
+    success: true,
+    message: `Add-on "${addonName}" dinonaktifkan per ${activeTo} (tagihan yang sudah terbit tidak diubah).`,
   };
 }

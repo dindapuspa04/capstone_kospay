@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS addon_catalog (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Kolom yang aman ditambahkan jika tabel sudah pernah dibuat versi lama
+ALTER TABLE addon_catalog ADD COLUMN IF NOT EXISTS name text;
+ALTER TABLE addon_catalog ADD COLUMN IF NOT EXISTS monthly_price numeric(12,0);
+ALTER TABLE addon_catalog ADD COLUMN IF NOT EXISTS is_active boolean DEFAULT true;
+ALTER TABLE addon_catalog ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
+
 -- Mencegah duplikat nama yang hanya berbeda huruf besar/kecil (mis. 'AC' vs 'ac')
 CREATE UNIQUE INDEX IF NOT EXISTS idx_addon_catalog_name_lower
   ON addon_catalog (lower(trim(name)));
@@ -43,6 +49,9 @@ CREATE POLICY p_addon_catalog_owner_all
   TO authenticated
   USING (is_owner())
   WITH CHECK (is_owner());
+
+-- Data API privileges + RLS. RLS tetap membatasi seluruh operasi pada owner.
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE addon_catalog TO authenticated;
 
 -- 4. Seed contoh add-on fasilitas listrik (is_active = true)
 INSERT INTO addon_catalog (name, monthly_price, is_active)

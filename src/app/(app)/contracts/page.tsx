@@ -4,8 +4,11 @@ import { rupiah } from "@/lib/fine";
 import {
   AddContractButton,
   ExtendContractButton,
+  ManageContractAddonsButton,
   ResendInvitationButton,
   TerminateContractButton,
+  type AddonCatalogOption,
+  type ContractAddonRow,
 } from "./ContractModal";
 import { ShieldCheckIcon, UsersIcon } from "@/components/Icons";
 
@@ -30,6 +33,8 @@ export default async function Contracts() {
     { data: tenants },
     { data: invitations },
     authUsersRes,
+    addonsRes,
+    contractAddonsRes,
   ] = await Promise.all([
     sb
       .from("contracts")
@@ -52,7 +57,38 @@ export default async function Contracts() {
       .select("id,contract_id,email,expires_at,used_at,created_at")
       .order("created_at", { ascending: false }),
     admin.auth.admin.listUsers().catch(() => ({ data: { users: [] } })),
+    sb
+      .from("addon_catalog")
+      .select("id,name,monthly_price")
+      .eq("is_active", true)
+      .order("name")
+      .then((res) => (res.error ? [] : res.data ?? [])),
+    admin
+      .from("contract_addons")
+      .select(
+        "id,contract_id,addon_id,price_snapshot,active_from,active_to,addon_catalog(name)"
+      )
+      .order("active_from", { ascending: false })
+      .then((res) => (res.error ? [] : res.data ?? [])),
   ]);
+
+  const activeAddons = addonsRes as AddonCatalogOption[];
+
+  const addonsByContract = new Map<string, ContractAddonRow[]>();
+  for (const row of contractAddonsRes as any[]) {
+    const mapped: ContractAddonRow = {
+      id: row.id,
+      contract_id: row.contract_id,
+      addon_id: row.addon_id,
+      addon_name: row.addon_catalog?.name ?? "Add-on",
+      price_snapshot: Number(row.price_snapshot),
+      active_from: row.active_from,
+      active_to: row.active_to ?? null,
+    };
+    const list = addonsByContract.get(mapped.contract_id) ?? [];
+    list.push(mapped);
+    addonsByContract.set(mapped.contract_id, list);
+  }
 
   const activeCount = contracts?.filter((c) => c.active).length ?? 0;
 
@@ -81,6 +117,7 @@ export default async function Contracts() {
         <AddContractButton
           rooms={availableRooms ?? []}
           tenants={tenants ?? []}
+          addons={activeAddons}
         />
       </div>
 
@@ -126,6 +163,11 @@ export default async function Contracts() {
                 const canResend =
                   c.active && !isActivated && Boolean(latestInvite?.email);
 
+                const contractAddons = addonsByContract.get(c.id) ?? [];
+                const activeContractAddons = contractAddons.filter(
+                  (ca) => ca.active_to === null
+                );
+
                 return (
                   <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="p-4 font-mono text-xs font-bold text-emerald-600">
@@ -168,6 +210,18 @@ export default async function Contracts() {
                       <div className="font-semibold text-slate-500">
                         {rupiah(c.monthly_rent)}/bln
                       </div>
+                      {activeContractAddons.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {activeContractAddons.map((ca) => (
+                            <span
+                              key={ca.id}
+                              className="inline-flex items-center rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-600/20"
+                            >
+                              + {ca.addon_name} ({rupiah(ca.price_snapshot)})
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </td>
                     <td className="p-4">
                       <div className="flex flex-col items-start gap-1.5">
@@ -202,6 +256,15 @@ export default async function Contracts() {
                     <td className="p-4">
                       {c.active && (
                         <div className="flex flex-wrap items-center gap-2">
+                          <ManageContractAddonsButton
+                            contractId={c.id}
+                            contractNo={c.contract_no}
+                            roomCode={c.rooms?.code ?? "-"}
+                            startDate={c.start_date}
+                            endDate={c.end_date ?? null}
+                            catalogAddons={activeAddons}
+                            contractAddons={contractAddons}
+                          />
                           <ExtendContractButton
                             contractId={c.id}
                             contractNo={c.contract_no}

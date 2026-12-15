@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  addContractAddon,
   createContract,
+  deactivateContractAddon,
   extendContract,
   resendInvitation,
   terminateContract,
@@ -17,6 +19,7 @@ import {
   CalendarIcon,
   CheckCircleIcon,
   SendIcon,
+  ZapIcon,
 } from "@/components/Icons";
 
 interface RoomOption {
@@ -32,6 +35,22 @@ interface TenantOption {
   full_name: string;
   phone: string | null;
   telegram_username: string | null;
+}
+
+export interface AddonCatalogOption {
+  id: string;
+  name: string;
+  monthly_price: number;
+}
+
+export interface ContractAddonRow {
+  id: string;
+  contract_id: string;
+  addon_id: string;
+  addon_name: string;
+  price_snapshot: number;
+  active_from: string;
+  active_to: string | null;
 }
 
 function getDueDayFromDate(dateStr: string): number {
@@ -135,10 +154,12 @@ function InvitationResultCard({
 export function ContractModal({
   rooms,
   tenants,
+  addons,
   onClose,
 }: {
   rooms: RoomOption[];
   tenants: TenantOption[];
+  addons: AddonCatalogOption[];
   onClose: () => void;
 }) {
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -149,6 +170,7 @@ export function ContractModal({
   );
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState("");
+  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [useExistingTenant, setUseExistingTenant] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -158,6 +180,18 @@ export function ContractModal({
   > | null>(null);
 
   const computedDueDay = getDueDayFromDate(startDate);
+
+  const selectedAddonsTotal = addons
+    .filter((a) => selectedAddonIds.includes(a.id))
+    .reduce((sum, a) => sum + Number(a.monthly_price), 0);
+
+  function toggleAddon(addonId: string) {
+    setSelectedAddonIds((prev) =>
+      prev.includes(addonId)
+        ? prev.filter((id) => id !== addonId)
+        : [...prev, addonId]
+    );
+  }
 
   function handleRoomChange(newRoomId: string) {
     setSelectedRoomId(newRoomId);
@@ -404,6 +438,62 @@ export function ContractModal({
                 </div>
               </div>
 
+              {/* Add-on Fasilitas Listrik */}
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 inline-flex items-center gap-1.5">
+                    <ZapIcon className="w-3.5 h-3.5 text-amber-500" />
+                    Add-on Fasilitas Listrik (Opsional)
+                  </span>
+                  {selectedAddonsTotal > 0 && (
+                    <span className="text-xs font-bold text-emerald-700">
+                      + Rp {selectedAddonsTotal.toLocaleString("id-ID")}/bln
+                    </span>
+                  )}
+                </div>
+
+                {addons.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {addons.map((addon) => {
+                      const checked = selectedAddonIds.includes(addon.id);
+                      return (
+                        <label
+                          key={addon.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs cursor-pointer transition-colors ${
+                            checked
+                              ? "border-emerald-400 bg-emerald-50/70 text-emerald-950"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 font-medium min-w-0">
+                            <input
+                              type="checkbox"
+                              name="addon_ids"
+                              value={addon.id}
+                              checked={checked}
+                              onChange={() => toggleAddon(addon.id)}
+                              className="accent-emerald-600 rounded"
+                            />
+                            <span className="truncate">{addon.name}</span>
+                          </span>
+                          <span className="font-bold text-emerald-700 shrink-0 tabular-nums">
+                            +Rp {Number(addon.monthly_price).toLocaleString("id-ID")}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    Belum ada add-on aktif di katalog. Kelola melalui menu Katalog Add-on.
+                  </p>
+                )}
+
+                <p className="text-[10px] text-slate-400">
+                  Tarif add-on tersimpan sebagai snapshot dan mulai aktif pada tanggal masuk ({startDate}).
+                </p>
+              </div>
+
               <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
@@ -431,9 +521,11 @@ export function ContractModal({
 export function AddContractButton({
   rooms,
   tenants,
+  addons,
 }: {
   rooms: RoomOption[];
   tenants: TenantOption[];
+  addons: AddonCatalogOption[];
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -446,6 +538,7 @@ export function AddContractButton({
         <ContractModal
           rooms={rooms}
           tenants={tenants}
+          addons={addons}
           onClose={() => setOpen(false)}
         />
       )}
@@ -883,6 +976,325 @@ export function TerminateContractButton({
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function ManageContractAddonsButton({
+  contractId,
+  contractNo,
+  roomCode,
+  startDate,
+  endDate,
+  catalogAddons,
+  contractAddons,
+}: {
+  contractId: string;
+  contractNo: string;
+  roomCode: string;
+  startDate: string;
+  endDate: string | null;
+  catalogAddons: AddonCatalogOption[];
+  contractAddons: ContractAddonRow[];
+}) {
+  const router = useRouter();
+  const todayWib = new Date().toLocaleDateString("en-CA", {
+    timeZone: "Asia/Jakarta",
+  });
+  const defaultDate = todayWib >= startDate ? todayWib : startDate;
+
+  const [open, setOpen] = useState(false);
+  const [selectedAddonId, setSelectedAddonId] = useState("");
+  const [activeFrom, setActiveFrom] = useState(defaultDate);
+  const [deactivateDates, setDeactivateDates] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+
+  const activeItems = contractAddons.filter((ca) => ca.active_to === null);
+  const inactiveItems = contractAddons.filter((ca) => ca.active_to !== null);
+  const activeAddonIds = new Set(activeItems.map((ca) => ca.addon_id));
+  const availableToAdd = catalogAddons.filter((a) => !activeAddonIds.has(a.id));
+
+  async function handleAddAddon(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selectedAddonId) return;
+
+    setLoading(true);
+    setError("");
+    setFeedback("");
+
+    const fd = new FormData();
+    fd.set("contract_id", contractId);
+    fd.set("addon_id", selectedAddonId);
+    fd.set("active_from", activeFrom);
+
+    try {
+      const res = await addContractAddon(fd);
+      if ("error" in res) {
+        setError(res.error);
+        return;
+      }
+      setFeedback(res.message);
+      setSelectedAddonId("");
+      router.refresh();
+    } catch (err: any) {
+      setError(err?.message || "Gagal menambah add-on.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleDeactivate(row: ContractAddonRow) {
+    const activeTo =
+      deactivateDates[row.id] ||
+      (todayWib >= row.active_from ? todayWib : row.active_from);
+
+    setLoading(true);
+    setError("");
+    setFeedback("");
+
+    const fd = new FormData();
+    fd.set("contract_addon_id", row.id);
+    fd.set("active_to", activeTo);
+
+    try {
+      const res = await deactivateContractAddon(fd);
+      if ("error" in res) {
+        setError(res.error);
+        return;
+      }
+      setFeedback(res.message);
+      router.refresh();
+    } catch (err: any) {
+      setError(err?.message || "Gagal menonaktifkan add-on.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setError("");
+          setFeedback("");
+          setSelectedAddonId(availableToAdd[0]?.id || "");
+          setActiveFrom(defaultDate);
+          setOpen(true);
+        }}
+        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 active:scale-[0.98] transition-all duration-150"
+      >
+        <ZapIcon className="w-3.5 h-3.5" />
+        Kelola Add-on
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+          <div className="card w-full max-w-lg bg-white p-6 shadow-2xl border border-slate-100 rounded-3xl max-h-[90vh] overflow-y-auto">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Kelola Add-on Kontrak
+                </h3>
+                <p className="text-xs text-slate-400 font-mono">
+                  {contractNo} • Kamar {roomCode}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+                aria-label="Tutup"
+              >
+                <CloseIcon className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mb-4 rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs text-slate-600">
+              Perubahan add-on mid-contract hanya dilakukan oleh pemilik setelah konfirmasi penghuni.{" "}
+              <b>Tagihan yang sudah terbit tidak diubah.</b>
+            </div>
+
+            {error && (
+              <div className="mb-4 flex items-start gap-2 rounded-xl bg-red-50 p-3 text-xs font-medium text-red-700 border border-red-100">
+                <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-500 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {feedback && (
+              <div className="mb-4 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-800 border border-emerald-200">
+                <CheckCircleIcon className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+                <span>{feedback}</span>
+              </div>
+            )}
+
+            {/* Add-on Aktif */}
+            <div className="space-y-2.5 mb-5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Add-on Aktif ({activeItems.length})
+              </h4>
+
+              {activeItems.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">
+                  Belum ada add-on aktif pada kontrak ini.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {activeItems.map((item) => {
+                    const defaultTo =
+                      todayWib >= item.active_from ? todayWib : item.active_from;
+                    const dateVal = deactivateDates[item.id] ?? defaultTo;
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      >
+                        <div className="text-xs">
+                          <div className="font-bold text-slate-800">
+                            {item.addon_name}
+                          </div>
+                          <div className="text-slate-500">
+                            Snapshot: Rp{" "}
+                            {Number(item.price_snapshot).toLocaleString("id-ID")}
+                            /bln • Aktif sejak {item.active_from}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="date"
+                            min={item.active_from}
+                            max={endDate ?? undefined}
+                            value={dateVal}
+                            onChange={(e) =>
+                              setDeactivateDates((prev) => ({
+                                ...prev,
+                                [item.id]: e.target.value,
+                              }))
+                            }
+                            className="input py-1.5 px-2 text-xs w-36"
+                            aria-label={`Tanggal nonaktif ${item.addon_name}`}
+                          />
+                          <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => handleDeactivate(item)}
+                            className="btn-ghost shrink-0"
+                          >
+                            Nonaktifkan
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Tambah Add-on Baru (Mid-Contract) */}
+            <form
+              onSubmit={handleAddAddon}
+              className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
+            >
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Tambah Add-on (Mid-Contract)
+              </h4>
+
+              {availableToAdd.length > 0 ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-medium text-slate-500">
+                        Pilih Add-on Katalog *
+                      </label>
+                      <select
+                        value={selectedAddonId}
+                        onChange={(e) => setSelectedAddonId(e.target.value)}
+                        required
+                        className="input mt-1 text-xs font-semibold"
+                      >
+                        <option value="">-- Pilih Add-on --</option>
+                        {availableToAdd.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name} (+Rp{" "}
+                            {Number(a.monthly_price).toLocaleString("id-ID")}/bln)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-slate-500">
+                        Berlaku Mulai *
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        min={startDate}
+                        max={endDate ?? undefined}
+                        value={activeFrom}
+                        onChange={(e) => setActiveFrom(e.target.value)}
+                        className="input mt-1 text-xs font-medium"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={loading || !selectedAddonId}
+                      className="btn py-2 text-xs"
+                    >
+                      {loading ? "Menyimpan..." : "+ Tambah Add-on"}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  Semua item katalog aktif sudah terpasang pada kontrak ini.
+                </p>
+              )}
+            </form>
+
+            {/* Riwayat Add-on Nonaktif */}
+            {inactiveItems.length > 0 && (
+              <div className="mt-5 pt-4 border-t border-slate-100 space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Riwayat Add-on Nonaktif
+                </h4>
+                <div className="space-y-1.5 text-xs text-slate-500">
+                  {inactiveItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                    >
+                      <span>
+                        {item.addon_name} (Rp{" "}
+                        {Number(item.price_snapshot).toLocaleString("id-ID")}/bln)
+                      </span>
+                      <span className="font-mono text-[11px]">
+                        {item.active_from} s/d {item.active_to}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-4 mt-4 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="btn-secondary"
+              >
+                Tutup
+              </button>
+            </div>
           </div>
         </div>
       )}
