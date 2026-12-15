@@ -15,6 +15,7 @@ import type {
   DbInvoiceStatus,
   DbPaymentStatus,
   DbTicketStatus,
+  InvoiceItemSnapshot,
   InvoiceTimelineStep,
   InvoiceView,
   NotificationItem,
@@ -61,6 +62,7 @@ interface RawInvoice {
     rooms: { code: string; wing: string } | null;
   };
   payments?: RawPayment[] | null;
+  items_snapshot: InvoiceItemSnapshot[] | null;
 }
 
 function mapInvoiceRow(
@@ -70,6 +72,17 @@ function mapInvoiceRow(
 ): InvoiceView {
   const rent = Number(row.rent);
   const dbFine = Number(row.fine ?? 0);
+  const itemsSnapshot: InvoiceItemSnapshot[] =
+    Array.isArray(row.items_snapshot) && row.items_snapshot.length > 0
+      ? row.items_snapshot
+          .filter((item) => item && item.name && Number.isFinite(Number(item.amount)))
+          .map((item) => ({
+            kind: item.kind === "addon" ? "addon" : "rent",
+            name: item.name,
+            amount: Number(item.amount),
+          }))
+      : [{ kind: "rent", name: "Sewa kamar", amount: rent }];
+
   const dbStatus = row.status;
   const periodLabel = formatPeriodLabel(row.period);
   const issuedDate = getIssueDate(row.due_date);
@@ -182,6 +195,7 @@ function mapInvoiceRow(
     issuedDate,
     dueDate: row.due_date,
     rent,
+    itemsSnapshot,
     dbFine,
     dbStatus,
     uiStatus,
@@ -248,7 +262,7 @@ export async function getTenantInvoices(userId: string): Promise<InvoiceView[]> 
   const { data, error } = await sb
     .from("invoices")
     .select(
-      "id, invoice_no, contract_id, period, due_date, rent, fine, status, created_at, contracts!inner(id, tenant_id, rooms(code, wing)), payments(id, invoice_id, amount, transfer_at, proof_url, status, reviewed_at, note, created_at)"
+      "id, invoice_no, contract_id, period, due_date, rent, fine, items_snapshot, status, created_at, contracts!inner(id, tenant_id, rooms(code, wing)), payments(id, invoice_id, amount, transfer_at, proof_url, status, reviewed_at, note, created_at)"
     )
     .eq("contracts.tenant_id", userId)
     .order("period", { ascending: false });
@@ -272,7 +286,7 @@ export async function getTenantInvoiceDetail(
   const { data, error } = await sb
     .from("invoices")
     .select(
-      "id, invoice_no, contract_id, period, due_date, rent, fine, status, created_at, contracts!inner(id, tenant_id, rooms(code, wing)), payments(id, invoice_id, amount, transfer_at, proof_url, status, reviewed_at, note, created_at)"
+      "id, invoice_no, contract_id, period, due_date, rent, fine, items_snapshot, status, created_at, contracts!inner(id, tenant_id, rooms(code, wing)), payments(id, invoice_id, amount, transfer_at, proof_url, status, reviewed_at, note, created_at)"
     )
     .eq("id", invoiceId)
     .eq("contracts.tenant_id", userId)

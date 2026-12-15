@@ -169,14 +169,13 @@ export function ManualInvoiceModal({
 
           <div>
             <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Nominal Sewa Pokok (Rp) *
+              Nominal Sewa Pokok (Otomatis) (Rp) *
             </label>
             <input
               type="number"
               name="rent"
               value={rent}
-              onChange={(e) => setRent(Number(e.target.value))}
-              required
+              readOnly
               className="input mt-1.5 font-bold text-emerald-600"
             />
           </div>

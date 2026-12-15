@@ -6,6 +6,7 @@ import {
   inGracePeriod,
   isOverdue,
   rupiah,
+  calculateInvoiceTotal,
 } from "./fine";
 import { getIssueDate, getTodayWIB } from "./date";
 
@@ -122,5 +123,16 @@ describe("Helper isOverdue, inGracePeriod, dan tanggal WIB", () => {
     expect(clampDueDay(0)).toBe(1);
     expect(clampDueDay(15)).toBe(15);
     expect(clampDueDay(31)).toBe(28);
+  });
+});
+
+describe("Komposisi total invoice KosPay", () => {
+  it("menjumlahkan sewa, add-on, dan denda tanggal transfer", () => {
+    const principal = 600_000 + 150_000 + 50_000;
+    expect(calculateInvoiceTotal(principal, 70_000)).toBe(870_000);
+  });
+
+  it("tetap stabil saat fine bernilai nol", () => {
+    expect(calculateInvoiceTotal(650_000 + 75_000, 0)).toBe(725_000);
   });
 });

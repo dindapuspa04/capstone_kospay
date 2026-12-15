@@ -19,8 +19,16 @@ DECLARE
   v_invoice_no text;
   v_created_count integer := 0;
   v_row_count integer := 0;
+  v_items jsonb;
+  v_addon_total numeric(12,0);
+  v_principal numeric(12,0);
+  v_period_start date;
+  v_period_end date;
   v_rec record;
 BEGIN
+  v_period_start := make_date(EXTRACT(YEAR FROM v_today_wib)::int, EXTRACT(MONTH FROM v_today_wib)::int, 1);
+  v_period_end := (v_period_start + interval '1 month - 1 day')::date;
+
   FOR v_rec IN
     SELECT
       c.id AS contract_id,
@@ -50,7 +58,36 @@ BEGIN
         v_invoice_no := v_invoice_no || '-' || upper(substr(replace(v_rec.contract_id::text, '-', ''), 1, 4));
       END IF;
 
-      -- Catatan: pada skema database_kospay_terbaru.sql kolom nominal pokok bernama "rent"
+      SELECT COALESCE(SUM(ca.price_snapshot), 0)
+      INTO v_addon_total
+      FROM contract_addons ca
+      WHERE ca.contract_id = v_rec.contract_id
+        AND ca.active_from <= v_period_end
+        AND (ca.active_to IS NULL OR ca.active_to >= v_period_start);
+
+      v_addon_total := COALESCE(v_addon_total, 0);
+      v_principal := v_rec.monthly_rent + v_addon_total;
+
+      SELECT
+        jsonb_build_array(jsonb_build_object(
+          'kind', 'rent',
+          'name', 'Sewa kamar',
+          'amount', v_rec.monthly_rent
+        )) || COALESCE(
+          jsonb_agg(jsonb_build_object(
+            'kind', 'addon',
+            'name', ac.name,
+            'amount', ca.price_snapshot
+          ) ORDER BY ac.name) FILTER (WHERE ca.id IS NOT NULL),
+          '[]'::jsonb
+        )
+      INTO v_items
+      FROM contract_addons ca
+      JOIN addon_catalog ac ON ac.id = ca.addon_id
+      WHERE ca.contract_id = v_rec.contract_id
+        AND ca.active_from <= v_period_end
+        AND (ca.active_to IS NULL OR ca.active_to >= v_period_start);
+
       INSERT INTO invoices (
         invoice_no,
         contract_id,
@@ -58,16 +95,18 @@ BEGIN
         due_date,
         rent,
         fine,
-        status
+        status,
+        items_snapshot
       )
       VALUES (
         v_invoice_no,
         v_rec.contract_id,
         v_period,
         (v_today_wib + interval '5 days')::date,
-        v_rec.monthly_rent,
+        v_principal,
         0,
-        'belum_bayar'
+        'belum_bayar',
+        v_items
       )
       ON CONFLICT (contract_id, period) DO NOTHING;
 

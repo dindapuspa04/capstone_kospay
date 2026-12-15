@@ -150,15 +150,6 @@ export default async function TagihanDetailPage({
         )}
 
         <div className="border-t border-stone-200/80 dark:border-stone-800 pt-3.5 space-y-2.5 text-base">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-stone-700 dark:text-stone-300">
-              Sewa kamar (all-in)
-            </span>
-            <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
-              {rupiah(invoice.rent)}
-            </span>
-          </div>
-
           <div className="flex items-start justify-between gap-4">
             <span className="text-stone-700 dark:text-stone-300 leading-snug">
               {fineLabel}

@@ -402,6 +402,18 @@ export async function createContract(
   const firstPeriod = startDate.slice(0, 7);
   const firstDueDate = addCalendarDays(startDate, 5);
   const invoiceNo = await resolveUniqueInvoiceNo(sb, firstPeriod, room.code);
+  const addonPrincipal = selectedAddons.reduce(
+    (sum, addon) => sum + Number(addon.monthly_price),
+    0
+  );
+  const firstInvoiceItems = [
+    { kind: "rent", name: "Sewa kamar", amount: monthlyRent },
+    ...selectedAddons.map((addon) => ({
+      kind: "addon",
+      name: addon.name,
+      amount: Number(addon.monthly_price),
+    })),
+  ];
 
   const { data: newInvoice, error: invoiceError } = await sb
     .from("invoices")
@@ -410,9 +422,10 @@ export async function createContract(
       contract_id: newContract.id,
       period: firstPeriod,
       due_date: firstDueDate,
-      rent: monthlyRent,
+      rent: monthlyRent + addonPrincipal,
       fine: 0,
       status: "belum_bayar",
+      items_snapshot: firstInvoiceItems,
     })
     .select("id")
     .single();

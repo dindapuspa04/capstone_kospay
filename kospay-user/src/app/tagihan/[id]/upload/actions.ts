@@ -73,7 +73,7 @@ export async function submitPaymentProofAction(
   const { data: invoiceRow, error: invoiceFetchErr } = await sb
     .from("invoices")
     .select(
-      "id, due_date, rent, status, contracts!inner(tenant_id), payments(id, status)"
+      "id, due_date, rent, items_snapshot, status, contracts!inner(tenant_id), payments(id, status)"
     )
     .eq("id", invoiceId)
     .eq("contracts.tenant_id", auth.userId)
@@ -106,8 +106,14 @@ export async function submitPaymentProofAction(
   }
 
   const rent = Number(invoiceRow.rent);
+  const snapshotItems = Array.isArray((invoiceRow as any).items_snapshot)
+    ? (invoiceRow as any).items_snapshot as Array<{ name: string; amount: number }>
+    : [];
+  const principal = snapshotItems.length > 0
+    ? snapshotItems.reduce((sum, item) => sum + Number(item.amount), 0)
+    : rent;
   const fine = calcFine(invoiceRow.due_date, transferDate);
-  const totalAmount = rent + fine;
+  const totalAmount = principal + fine;
   const storagePath = buildReceiptStoragePath(
     auth.userId,
     invoiceId,

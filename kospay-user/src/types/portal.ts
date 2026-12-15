@@ -59,6 +59,12 @@ export interface InvoiceTimelineStep {
   tone: "neutral" | "amber" | "green" | "red";
 }
 
+export interface InvoiceItemSnapshot {
+  kind: "rent" | "addon";
+  name: string;
+  amount: number;
+}
+
 export interface InvoiceView {
   id: string;
   invoiceNo: string;
@@ -68,6 +74,7 @@ export interface InvoiceView {
   issuedDate: string;
   dueDate: string;
   rent: number;
+  itemsSnapshot: InvoiceItemSnapshot[];
   dbFine: number;
   dbStatus: DbInvoiceStatus;
   uiStatus: UiInvoiceStatus;

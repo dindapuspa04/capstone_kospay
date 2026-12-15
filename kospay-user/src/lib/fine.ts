@@ -98,3 +98,7 @@ export function rupiah(n: number): string {
 export function clampDueDay(d: number): number {
   return Math.min(28, Math.max(1, Math.round(d)));
 }
+
+export function calculateInvoiceTotal(principal: number, fine: number): number {
+  return Math.max(0, Number(principal) || 0) + Math.max(0, Number(fine) || 0);
+}

@@ -32,6 +32,7 @@ interface UploadProofFormProps {
   issuedDate: string;
   dueDate: string;
   rent: number;
+  itemsSnapshot: Array<{ kind: "rent" | "addon"; name: string; amount: number }>;
   todayWib: string;
 }
 
@@ -52,6 +53,7 @@ export function UploadProofForm({
   issuedDate,
   dueDate,
   rent,
+  itemsSnapshot,
   todayWib,
 }: UploadProofFormProps) {
   const initialTransferDate = todayWib >= issuedDate ? todayWib : issuedDate;
@@ -80,7 +82,10 @@ export function UploadProofForm({
     ? calculateFineBreakdown(dueDate, transferDate)
     : calculateFineBreakdown(dueDate, initialTransferDate);
 
-  const totalPayable = rent + fineBreakdown.fineAmount;
+  const principal = itemsSnapshot.length > 0
+    ? itemsSnapshot.reduce((sum, item) => sum + Number(item.amount), 0)
+    : rent;
+  const totalPayable = principal + fineBreakdown.fineAmount;
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     setError(null);
@@ -253,14 +258,19 @@ export function UploadProofForm({
 
           {/* Rincian Nominal Real-time */}
           <div className="border-t border-stone-200/80 dark:border-stone-800 pt-3.5 space-y-2 text-sm">
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-stone-700 dark:text-stone-300">
-                Sewa Pokok
-              </span>
-              <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
-                {rupiah(rent)}
-              </span>
-            </div>
+            {itemsSnapshot.map((item, index) => (
+              <div
+                key={`${item.kind}-${item.name}-${index}`}
+                className="flex items-center justify-between gap-4"
+              >
+                <span className="text-stone-700 dark:text-stone-300">
+                  {item.name}
+                </span>
+                <span className="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+                  {rupiah(item.amount)}
+                </span>
+              </div>
+            ))}
 
             <div className="flex items-start justify-between gap-4">
               <span className="text-stone-700 dark:text-stone-300 leading-snug">

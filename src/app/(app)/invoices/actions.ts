@@ -9,7 +9,7 @@ export async function generateMonthlyInvoices(period: string) {
   // Get all active contracts with their rooms
   const { data: activeContracts, error: contractError } = await sb
     .from("contracts")
-    .select("id,due_day,monthly_rent,rooms(code)")
+    .select("id,due_day,monthly_rent,start_date,end_date,rooms(code)")
     .eq("active", true);
 
   if (contractError) {
@@ -41,15 +41,22 @@ export async function generateMonthlyInvoices(period: string) {
     const dueDate = `${yearStr}-${monthStr}-${dayStr}`;
     const roomCode = c.rooms?.code || "KM";
     const invoiceNo = `INV-${yearStr}${monthStr}-${roomCode}`;
+    const composition = await getInvoiceComposition(
+      sb,
+      c.id,
+      Number(c.monthly_rent),
+      period
+    );
 
     toCreate.push({
       invoice_no: invoiceNo,
       contract_id: c.id,
       period,
       due_date: dueDate,
-      rent: c.monthly_rent,
+      rent: composition.principal,
       fine: 0,
       status: "belum_bayar",
+      items_snapshot: composition.itemsSnapshot,
     });
   }
 
@@ -70,14 +77,33 @@ export async function generateMonthlyInvoices(period: string) {
 
 export async function createManualInvoice(formData: FormData) {
   const sb = supabaseAdmin();
-  const contractId = String(formData.get("contract_id"));
-  const period = String(formData.get("period"));
-  const dueDate = String(formData.get("due_date"));
-  const rent = Number(formData.get("rent"));
+  const contractId = String(formData.get("contract_id") || "").trim();
+  const period = String(formData.get("period") || "").trim();
+  const dueDate = String(formData.get("due_date") || "").trim();
 
-  if (!contractId || !period || !dueDate || !rent) {
+  if (!contractId || !period || !dueDate) {
     throw new Error("Semua kolom bertanda * wajib diisi.");
   }
+
+  const { data: contract, error: contractError } = await sb
+    .from("contracts")
+    .select("id,monthly_rent,active")
+    .eq("id", contractId)
+    .maybeSingle();
+
+  if (contractError || !contract) {
+    throw new Error("Kontrak tidak ditemukan.");
+  }
+  if (!contract.active) {
+    throw new Error("Tagihan hanya dapat dibuat untuk kontrak aktif.");
+  }
+
+  const composition = await getInvoiceComposition(
+    sb,
+    contractId,
+    Number(contract.monthly_rent),
+    period
+  );
 
   const rand = Math.floor(100 + Math.random() * 900);
   const invoiceNo = `INV-${period.replace(/-/g, "")}-M${rand}`;
@@ -87,9 +113,10 @@ export async function createManualInvoice(formData: FormData) {
     contract_id: contractId,
     period,
     due_date: dueDate,
-    rent,
+    rent: composition.principal,
     fine: 0,
     status: "belum_bayar",
+    items_snapshot: composition.itemsSnapshot,
   });
 
   if (error) {
@@ -144,5 +171,56 @@ export async function markAsPaid(invoiceId: string) {
   revalidatePath("/invoices");
   revalidatePath("/dashboard");
   revalidatePath("/payments");
+}
+
+type InvoiceItemSnapshot = {
+  kind: "rent" | "addon";
+  name: string;
+  amount: number;
+};
+
+async function getInvoiceComposition(
+  sb: ReturnType<typeof supabaseAdmin>,
+  contractId: string,
+  monthlyRent: number,
+  period: string
+): Promise<{ principal: number; itemsSnapshot: InvoiceItemSnapshot[] }> {
+  const [yearStr, monthStr] = period.split("-").map(Number);
+  const periodStart = `${period}-01`;
+  const nextMonth = monthStr === 12
+    ? `${yearStr + 1}-01-01`
+    : `${yearStr}-${String(monthStr + 1).padStart(2, "0")}-01`;
+  const periodEndDate = new Date(`${nextMonth}T00:00:00Z`);
+  periodEndDate.setUTCDate(periodEndDate.getUTCDate() - 1);
+  const periodEnd = periodEndDate.toISOString().slice(0, 10);
+
+  const { data: rows, error } = await sb
+    .from("contract_addons")
+    .select("addon_id, price_snapshot, active_from, active_to, addon_catalog(name)")
+    .eq("contract_id", contractId);
+
+  if (error && error.code !== "42P01") {
+    throw new Error("Gagal memuat add-on kontrak: " + error.message);
+  }
+
+  const activeAddons = (rows ?? []).filter((row: any) =>
+    String(row.active_from) <= periodEnd &&
+    (!row.active_to || String(row.active_to) >= periodStart)
+  );
+
+  const itemsSnapshot: InvoiceItemSnapshot[] = [
+    { kind: "rent", name: "Sewa kamar", amount: monthlyRent },
+  ];
+
+  for (const row of activeAddons as any[]) {
+    itemsSnapshot.push({
+      kind: "addon",
+      name: row.addon_catalog?.name ?? "Add-on",
+      amount: Number(row.price_snapshot),
+    });
+  }
+
+  const principal = itemsSnapshot.reduce((sum, item) => sum + item.amount, 0);
+  return { principal, itemsSnapshot };
 }
 

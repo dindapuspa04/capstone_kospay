@@ -68,6 +68,7 @@ export default async function UploadProofPage({
         issuedDate={invoice.issuedDate}
         dueDate={invoice.dueDate}
         rent={invoice.rent}
+        itemsSnapshot={invoice.itemsSnapshot}
         todayWib={todayWib}
       />
     </AppShell>
