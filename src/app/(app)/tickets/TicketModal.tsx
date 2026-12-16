@@ -21,6 +21,7 @@ interface TicketItem {
   status: string;
   technician: string | null;
   cost: number | null;
+  owner_note: string | null;
 }
 
 export function CreateTicketModal({
@@ -251,6 +252,20 @@ export function UpdateTicketModal({
               step="5000"
               defaultValue={ticket.cost || 0}
               className="input mt-1.5 font-bold text-emerald-600"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Catatan Pemilik
+            </label>
+            <textarea
+              name="owner_note"
+              rows={3}
+              maxLength={1000}
+              defaultValue={ticket.owner_note || ""}
+              placeholder="Catatan tindak lanjut untuk penghuni"
+              className="input mt-1.5 text-xs"
             />
           </div>
 

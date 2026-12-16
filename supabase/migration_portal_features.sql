@@ -45,3 +45,41 @@ CREATE POLICY p_telegram_link_codes_access
   TO authenticated
   USING (is_owner() OR tenant_id = auth.uid())
   WITH CHECK (is_owner() OR tenant_id = auth.uid());
+
+DROP POLICY IF EXISTS p_ticket_photos_tenant_insert ON storage.objects;
+CREATE POLICY p_ticket_photos_tenant_insert
+  ON storage.objects
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    bucket_id = 'receipts'
+    AND (storage.foldername(name))[1] = 'tickets'
+    AND (storage.foldername(name))[2] = (SELECT auth.uid())::text
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = (SELECT auth.uid()) AND p.role = 'tenant'
+    )
+  );
+
+DROP POLICY IF EXISTS p_ticket_photos_select ON storage.objects;
+CREATE POLICY p_ticket_photos_select
+  ON storage.objects
+  FOR SELECT
+  TO authenticated
+  USING (
+    bucket_id = 'receipts'
+    AND (storage.foldername(name))[1] = 'tickets'
+    AND (
+      EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = (SELECT auth.uid()) AND p.role = 'owner'
+      )
+      OR (
+        (storage.foldername(name))[2] = (SELECT auth.uid())::text
+        AND EXISTS (
+          SELECT 1 FROM public.profiles p
+          WHERE p.id = (SELECT auth.uid()) AND p.role = 'tenant'
+        )
+      )
+    )
+  );

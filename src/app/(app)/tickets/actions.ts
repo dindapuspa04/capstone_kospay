@@ -2,10 +2,42 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseServer } from "@/lib/supabase/server";
+
+const TICKET_STATUSES = new Set(["dilaporkan", "diproses", "selesai"]);
+
+async function requireOwner(): Promise<ReturnType<typeof supabaseAdmin>> {
+  const session = supabaseServer();
+  const {
+    data: { user },
+    error: authError,
+  } = await session.auth.getUser();
+
+  if (authError || !user) {
+    throw new Error("Sesi login berakhir. Silakan masuk kembali.");
+  }
+
+  const { data: profile, error: profileError } = await session
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    throw new Error("Gagal memeriksa akses pemilik kos: " + profileError.message);
+  }
+  if (profile?.role !== "owner") {
+    throw new Error("Akses ditolak. Hanya pemilik kos yang dapat mengelola tiket.");
+  }
+
+  return supabaseAdmin();
+}
 
 export async function createTicket(formData: FormData) {
-  const sb = supabaseAdmin();
-  const { data: { user } } = await sb.auth.getUser();
+  const sb = await requireOwner();
+  const {
+    data: { user },
+  } = await sb.auth.getUser();
 
   const roomId = String(formData.get("room_id") || "").trim() || null;
   const category = String(formData.get("category"));
@@ -40,11 +72,22 @@ export async function createTicket(formData: FormData) {
 }
 
 export async function updateTicketStatus(formData: FormData) {
-  const sb = supabaseAdmin();
-  const ticketId = String(formData.get("ticket_id"));
-  const status = String(formData.get("status"));
+  const sb = await requireOwner();
+  const ticketId = String(formData.get("ticket_id") || "").trim();
+  const status = String(formData.get("status") || "").trim();
   const technician = String(formData.get("technician") || "").trim() || null;
   const cost = Number(formData.get("cost") || 0);
+  const ownerNote = String(formData.get("owner_note") || "").trim() || null;
+
+  if (!ticketId) {
+    throw new Error("ID tiket tidak valid.");
+  }
+  if (!TICKET_STATUSES.has(status)) {
+    throw new Error("Status tiket tidak valid.");
+  }
+  if (ownerNote && ownerNote.length > 1000) {
+    throw new Error("Catatan pemilik maksimal 1000 karakter.");
+  }
 
   const { error } = await sb
     .from("tickets")
@@ -52,6 +95,7 @@ export async function updateTicketStatus(formData: FormData) {
       status,
       technician,
       cost,
+      owner_note: ownerNote,
     })
     .eq("id", ticketId);
 
