@@ -12,20 +12,13 @@ export interface FineBreakdown {
   inGracePeriod: boolean;
 }
 
-/**
- * Menghitung nominal denda keterlambatan berdasarkan tanggal jatuh tempo dan tanggal transfer/acuan.
- * - Tenggang waktu: 7 hari setelah jatuh tempo (hari 1..7 = Rp0)
- * - Mulai hari ke-8: Rp10.000/hari
- * - Maksimal: Rp150.000 (15 hari dikenakan denda)
- */
+// Denda mulai pada hari ke-8, Rp10.000 per hari, maksimal Rp150.000.
 export function calcFine(due: Date | string, paid: Date | string): number {
   const late = diffDaysWIB(due, paid);
   return Math.min(FINE_CAP, Math.max(0, late - GRACE_DAYS) * FINE_PER_DAY);
 }
 
-/**
- * Mengembalikan rincian keterlambatan dan denda berdasarkan tanggal acuan (WIB).
- */
+// Hitung rincian keterlambatan berdasarkan tanggal acuan WIB.
 export function calculateFineBreakdown(
   due: Date | string,
   referenceDate: Date | string = getTodayWIB()
@@ -63,9 +56,7 @@ export function calculateFineBreakdown(
   };
 }
 
-/**
- * Bernilai true jika tanggal acuan (default hari ini WIB) sudah melewati tanggal jatuh tempo.
- */
+// Periksa apakah tanggal acuan sudah melewati jatuh tempo.
 export function isOverdue(
   due: Date | string,
   referenceDate: Date | string = getTodayWIB()
@@ -73,9 +64,7 @@ export function isOverdue(
   return diffDaysWIB(due, referenceDate) > 0;
 }
 
-/**
- * Bernilai true jika sedang berada dalam masa tenggang 1..7 hari setelah jatuh tempo.
- */
+// Masa tenggang berlangsung tujuh hari setelah jatuh tempo.
 export function inGracePeriod(
   due: Date | string,
   referenceDate: Date | string = getTodayWIB()
@@ -84,17 +73,13 @@ export function inGracePeriod(
   return daysPastDue > 0 && daysPastDue <= GRACE_DAYS;
 }
 
-/**
- * Format angka ke mata uang Rupiah tanpa spasi, misalnya "Rp600.000".
- */
+// Format angka sebagai mata uang Rupiah.
 export function rupiah(n: number): string {
   const safe = Math.max(0, Math.round(n));
   return "Rp" + safe.toLocaleString("id-ID");
 }
 
-/**
- * Membatasi tanggal jatuh tempo bulanan pada rentang 1..28.
- */
+// Batasi tanggal jatuh tempo bulanan pada rentang 1-28.
 export function clampDueDay(d: number): number {
   return Math.min(28, Math.max(1, Math.round(d)));
 }

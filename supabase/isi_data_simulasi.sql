@@ -1,7 +1,4 @@
--- ============================================================
--- SCRIPT SIMULASI KOSPAY: MENGISI DATA KAMAR TERISI & AKTIVITAS
--- Jalankan script ini di Supabase SQL Editor
--- ============================================================
+-- Isi data simulasi kamar dan aktivitas.
 
 DO $$
 DECLARE

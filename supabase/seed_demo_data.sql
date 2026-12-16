@@ -1,7 +1,4 @@
--- ============================================================
--- LANGKAH 2: SEED DATA DEMO / SIMULASI UNTUK KOSPAY
--- Pastikan LANGKAH 1 (update_schema.sql) sudah dijalankan
--- ============================================================
+-- Data demo KosPay; jalankan setelah update_schema.sql.
 
 -- Pastikan 14 Kamar tersedia
 INSERT INTO rooms (code, wing, floor, price, status, facilities)

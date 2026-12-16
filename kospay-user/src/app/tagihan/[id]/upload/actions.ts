@@ -69,8 +69,8 @@ export async function submitPaymentProofAction(
     };
   }
 
-  const sb = supabaseServer();
-  const { data: invoiceRow, error: invoiceFetchErr } = await sb
+  const supabase = supabaseServer();
+  const { data: invoiceRow, error: invoiceFetchErr } = await supabase
     .from("invoices")
     .select(
       "id, due_date, rent, items_snapshot, status, contracts!inner(tenant_id), payments(id, status)"
@@ -123,7 +123,6 @@ export async function submitPaymentProofAction(
 
   const admin = supabaseAdmin();
 
-  // 1. Upload file to private bucket "receipts"
   const { error: uploadErr } = await admin.storage
     .from("receipts")
     .upload(storagePath, bytes, {
@@ -137,7 +136,6 @@ export async function submitPaymentProofAction(
     };
   }
 
-  // 2. Insert payment record with status = 'menunggu'
   const { data: insertedPayment, error: paymentErr } = await admin
     .from("payments")
     .insert({
@@ -167,7 +165,6 @@ export async function submitPaymentProofAction(
     };
   }
 
-  // 3. Update invoice status to 'menunggu_verifikasi'
   const { error: updateInvoiceErr } = await admin
     .from("invoices")
     .update({ status: "menunggu_verifikasi" })

@@ -1,8 +1,4 @@
--- ========================================================================
--- MIGRASI KOSPAY (TAHAP 6): SNAPSHOT BREAKDOWN TAGIHAN
--- Jalankan script ini di Supabase SQL Editor
--- Idempotent dan aman dijalankan berulang kali
--- ========================================================================
+-- Migrasi snapshot rincian tagihan; aman dijalankan berulang kali.
 
 ALTER TABLE invoices
   ADD COLUMN IF NOT EXISTS items_snapshot jsonb;

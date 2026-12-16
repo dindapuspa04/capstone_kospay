@@ -33,18 +33,18 @@ export function InviteForm({
 
     setIsSubmitting(true);
     try {
-      const fd = new FormData();
-      fd.set("token", token);
-      fd.set("password", password);
-      fd.set("confirmPassword", confirmPassword);
+      const formData = new FormData();
+      formData.set("token", token);
+      formData.set("password", password);
+      formData.set("confirmPassword", confirmPassword);
 
-      const res = await activateInvitationAction(fd);
-      if (res?.error) {
-        setError(res.error);
+      const result = await activateInvitationAction(formData);
+      if (result?.error) {
+        setError(result.error);
         setIsSubmitting(false);
       }
     } catch (err: any) {
-      // Next.js redirect() throws NEXT_REDIRECT on navigation; ignore if redirecting
+      // redirect() melempar NEXT_REDIRECT saat navigasi berhasil.
       if (err?.digest?.startsWith?.("NEXT_REDIRECT")) {
         return;
       }

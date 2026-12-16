@@ -46,9 +46,7 @@ function extractWIBParts(date: Date): { year: number; month: number; day: number
   return { year, month, day };
 }
 
-/**
- * Mengonversi Date atau string ISO tanggal ke tanggal kalender WIB ("YYYY-MM-DD").
- */
+// Ubah Date atau string ISO menjadi tanggal kalender WIB.
 export function toWIBDateString(input: Date | string): string {
   if (typeof input === "string") {
     const dateOnlyMatch = input.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -70,32 +68,24 @@ export function toWIBDateString(input: Date | string): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-/**
- * Mengembalikan tanggal hari ini berdasarkan zona waktu WIB ("YYYY-MM-DD").
- */
+// Ambil tanggal hari ini dalam zona waktu WIB.
 export function getTodayWIB(now: Date = new Date()): string {
   return toWIBDateString(now);
 }
 
-/**
- * Mengonversi tanggal kalender WIB ke epoch milidetik UTC 00:00:00 untuk perhitungan selisih hari.
- */
+// Ubah tanggal kalender WIB ke epoch UTC untuk perhitungan selisih hari.
 export function toCalendarEpochMs(input: Date | string): number {
   const iso = toWIBDateString(input);
   const [y, m, d] = iso.split("-").map(Number);
   return Date.UTC(y, m - 1, d);
 }
 
-/**
- * Menghitung selisih hari kalender WIB (to - from).
- */
+// Hitung selisih hari kalender WIB.
 export function diffDaysWIB(from: Date | string, to: Date | string): number {
   return Math.floor((toCalendarEpochMs(to) - toCalendarEpochMs(from)) / MS_PER_DAY);
 }
 
-/**
- * Tanggal terbit tagihan = due_date - 5 hari (dalam format "YYYY-MM-DD").
- */
+// Tanggal terbit tagihan adalah lima hari sebelum jatuh tempo.
 export function getIssueDate(dueDate: Date | string): string {
   const dueMs = toCalendarEpochMs(dueDate);
   const issueDate = new Date(dueMs - 5 * MS_PER_DAY);
@@ -105,9 +95,7 @@ export function getIssueDate(dueDate: Date | string): string {
   return `${y}-${m}-${d}`;
 }
 
-/**
- * Format tanggal Indonesia singkat, misalnya "6 Okt 2026".
- */
+// Format tanggal singkat dalam bahasa Indonesia.
 export function formatTanggalWIB(input: Date | string | null | undefined): string {
   if (!input) return "-";
   const iso = toWIBDateString(input);
@@ -116,9 +104,7 @@ export function formatTanggalWIB(input: Date | string | null | undefined): strin
   return `${d} ${bulan} ${y}`;
 }
 
-/**
- * Format tanggal dan jam lengkap dalam WIB, misalnya "6 Okt 2026, 14.30 WIB".
- */
+// Format tanggal dan waktu dalam zona WIB.
 export function formatDateTimeWIB(input: Date | string | null | undefined): string {
   if (!input) return "-";
   const date = typeof input === "string" ? new Date(input) : input;
@@ -135,9 +121,7 @@ export function formatDateTimeWIB(input: Date | string | null | undefined): stri
   return `${tgl}, ${timeParts} WIB`;
 }
 
-/**
- * Mengubah format periode "YYYY-MM" menjadi label Indonesia, misalnya "Desember 2026".
- */
+// Ubah periode YYYY-MM menjadi label bulan dan tahun.
 export function formatPeriodLabel(period: string): string {
   const match = period.trim().match(/^(\d{4})-(\d{2})$/);
   if (!match) return period;

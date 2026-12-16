@@ -1,8 +1,4 @@
--- ========================================================================
--- MIGRASI KOSPAY: FITUR PORTAL PENGHUNI (KELUHAN FOTO & TELEGRAM LINK)
--- Jalankan script ini di Supabase SQL Editor
--- Script ini idempotent (aman dijalankan berulang kali)
--- ========================================================================
+-- Migrasi fitur keluhan foto dan tautan Telegram; aman dijalankan berulang kali.
 
 -- 1. Kolom tambahan opsional pada tickets untuk foto bukti keluhan & catatan pemilik
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS photo_url text;

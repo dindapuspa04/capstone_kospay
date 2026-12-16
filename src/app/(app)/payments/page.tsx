@@ -11,8 +11,8 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function Payments() {
-  const sb = supabaseServer();
-  const { data } = await sb
+  const supabase = supabaseServer();
+  const { data } = await supabase
     .from("payments")
     .select(
       "id,amount,transfer_at,proof_url,invoices(invoice_no,rent,items_snapshot,due_date,contracts(rooms(code,wing,floor),profiles(full_name,telegram_chat_id,phone)))"
@@ -34,24 +34,24 @@ export default async function Payments() {
       </div>
 
       <div className="grid gap-6">
-        {data?.map(async (p: any) => {
-          const inv = p.invoices;
-          const tenant = inv?.contracts?.profiles;
-          const room = inv?.contracts?.rooms;
+        {data?.map(async (payment: any) => {
+          const invoice = payment.invoices;
+          const tenantProfile = invoice?.contracts?.profiles;
+          const room = invoice?.contracts?.rooms;
 
-          const fine = inv
-            ? calcFine(new Date(inv.due_date), new Date(p.transfer_at))
+          const fineAmount = invoice
+            ? calcFine(new Date(invoice.due_date), new Date(payment.transfer_at))
             : 0;
-          const expected = Number(inv?.rent ?? 0) + fine;
-          const match = expected === Number(p.amount);
+          const expectedAmount = Number(invoice?.rent ?? 0) + fineAmount;
+          const amountMatches = expectedAmount === Number(payment.amount);
 
-          const { data: signed } = p.proof_url
-            ? await admin.storage.from("receipts").createSignedUrl(p.proof_url, 300)
+          const { data: signedProof } = payment.proof_url
+            ? await admin.storage.from("receipts").createSignedUrl(payment.proof_url, 300)
             : { data: null };
 
           return (
             <div
-              key={p.id}
+              key={payment.id}
               className="card p-6 grid gap-6 md:grid-cols-2 items-start border-l-4 border-l-emerald-500 shadow-sm"
             >
               <div className="space-y-3">
@@ -60,23 +60,23 @@ export default async function Payments() {
                     Kamar {room?.code}
                   </span>
                   <span className="font-mono text-xs font-bold text-slate-400">
-                    {inv?.invoice_no}
+                    {invoice?.invoice_no}
                   </span>
                 </div>
 
                 <div>
                   <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-                    {tenant?.full_name ?? "Penghuni"}
+                    {tenantProfile?.full_name ?? "Penghuni"}
                   </h2>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {tenant?.phone ? `WA: ${tenant.phone}` : "No HP -"} • Lantai {room?.floor} (Lorong {room?.wing})
+                    {tenantProfile?.phone ? `WA: ${tenantProfile.phone}` : "No HP -"} • Lantai {room?.floor} (Lorong {room?.wing})
                   </p>
                 </div>
 
-                {signed?.signedUrl ? (
+                {signedProof?.signedUrl ? (
                   <div className="mt-2">
                     <a
-                      href={signed.signedUrl}
+                      href={signedProof.signedUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200 px-3.5 py-2 text-xs font-bold text-slate-700 transition-all border border-slate-200"
@@ -92,11 +92,10 @@ export default async function Payments() {
                 )}
               </div>
 
-              {/* Rincian Tagihan & Aksi */}
               <div className="rounded-2xl bg-slate-50/80 p-5 border border-slate-200/70 space-y-3 text-sm">
                 <div className="space-y-1.5">
-                  {Array.isArray(inv.items_snapshot) && inv.items_snapshot.length > 0 ? (
-                    inv.items_snapshot.map((item: { name: string; amount: number }, index: number) => (
+                  {Array.isArray(invoice.items_snapshot) && invoice.items_snapshot.length > 0 ? (
+                    invoice.items_snapshot.map((item: { name: string; amount: number }, index: number) => (
                       <div key={`${item.name}-${index}`} className="flex justify-between text-slate-600">
                         <span>{item.name}</span>
                         <span className="font-semibold text-slate-800">{rupiah(Number(item.amount))}</span>
@@ -105,40 +104,40 @@ export default async function Payments() {
                   ) : (
                     <div className="flex justify-between text-slate-600">
                       <span>Sewa Pokok</span>
-                      <span className="font-semibold text-slate-800">{rupiah(inv.rent)}</span>
+                      <span className="font-semibold text-slate-800">{rupiah(invoice.rent)}</span>
                     </div>
                   )}
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>Jatuh Tempo</span>
-                  <span className="font-medium text-slate-800">{inv.due_date}</span>
+                  <span className="font-medium text-slate-800">{invoice.due_date}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>Denda Keterlambatan</span>
-                  <span className={`font-semibold ${fine > 0 ? "text-red-600" : "text-slate-400"}`}>
-                    {rupiah(fine)}
+                  <span className={`font-semibold ${fineAmount > 0 ? "text-red-600" : "text-slate-400"}`}>
+                    {rupiah(fineAmount)}
                   </span>
                 </div>
                 <div className="border-t border-slate-200 pt-2 flex justify-between items-center">
                   <span className="font-bold text-slate-800">Total Wajib / Ditransfer</span>
                   <div className="text-right">
                     <span className="font-black text-lg text-emerald-600">
-                      {rupiah(p.amount)}
+                      {rupiah(payment.amount)}
                     </span>
                     <span className="block text-[10px] text-slate-400">
-                      Wajib: {rupiah(expected)}
+                      Wajib: {rupiah(expectedAmount)}
                     </span>
                   </div>
                 </div>
 
                 <div className="pt-1">
                   <span
-                    className={`badge ring-1 w-full justify-center py-1.5 font-bold inline-flex items-center gap-1.5 ${match
+                    className={`badge ring-1 w-full justify-center py-1.5 font-bold inline-flex items-center gap-1.5 ${amountMatches
                         ? "bg-emerald-50 text-emerald-800 ring-emerald-600/20"
                         : "bg-red-50 text-red-800 ring-red-600/20"
                       }`}
                   >
-                    {match ? (
+                    {amountMatches ? (
                       <>
                         <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
                         NOMINAL COCOK (SIAP LUNAS)
@@ -153,10 +152,10 @@ export default async function Payments() {
                 </div>
 
                 <PaymentVerificationActions
-                  paymentId={p.id}
-                  invoiceNo={inv?.invoice_no ?? "-"}
-                  tenantName={tenant?.full_name ?? "Penghuni"}
-                  canApprove={match}
+                  paymentId={payment.id}
+                  invoiceNo={invoice?.invoice_no ?? "-"}
+                  tenantName={tenantProfile?.full_name ?? "Penghuni"}
+                  canApprove={amountMatches}
                 />
               </div>
             </div>

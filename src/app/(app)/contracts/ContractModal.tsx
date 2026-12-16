@@ -274,7 +274,6 @@ export function ContractModal({
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Pilih Kamar */}
               <div>
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Pilih Unit Kamar Kosong *
@@ -301,7 +300,6 @@ export function ContractModal({
                 )}
               </div>
 
-              {/* Form Informasi Penghuni */}
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
@@ -386,7 +384,6 @@ export function ContractModal({
                 </div>
               </div>
 
-              {/* Tanggal Sewa */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -416,7 +413,6 @@ export function ContractModal({
                 </div>
               </div>
 
-              {/* Jatuh Tempo & Harga */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -450,7 +446,6 @@ export function ContractModal({
                 </div>
               </div>
 
-              {/* Add-on Fasilitas Listrik */}
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 inline-flex items-center gap-1.5">
@@ -1152,7 +1147,7 @@ export function ManageContractAddonsButton({
               </div>
             )}
 
-            {/* Add-on Aktif */}
+
             <div className="space-y-2.5 mb-5">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Add-on Aktif ({activeItems.length})
@@ -1216,7 +1211,7 @@ export function ManageContractAddonsButton({
               )}
             </div>
 
-            {/* Tambah Add-on Baru (Mid-Contract) */}
+
             <form
               onSubmit={handleAddAddon}
               className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3"
@@ -1279,7 +1274,7 @@ export function ManageContractAddonsButton({
               )}
             </form>
 
-            {/* Riwayat Add-on Nonaktif */}
+
             {inactiveItems.length > 0 && (
               <div className="mt-5 pt-4 border-t border-slate-100 space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">

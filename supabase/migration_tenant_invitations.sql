@@ -1,8 +1,4 @@
--- ========================================================================
--- MIGRASI KOSPAY (TAHAP 1): TABEL TENANT_INVITATIONS & ALUR PROFILES
--- Jalankan script ini di Supabase SQL Editor setelah schema.sql / database_kospay_terbaru.sql
--- Script ini idempotent & aman untuk data yang sudah ada (tidak menghapus data lama)
--- ========================================================================
+-- Migrasi undangan penghuni; jalankan setelah schema.sql atau database_kospay_terbaru.sql.
 
 -- 1. Pastikan tabel profiles mendukung pembuatan profil penghuni sebelum aktivasi Auth
 --    Saat kontrak dibuat oleh pemilik, profiles dapat dibuat dengan UUID acak terlebih dahulu,

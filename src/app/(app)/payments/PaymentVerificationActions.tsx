@@ -34,6 +34,7 @@ export function PaymentVerificationActions({
   const [rejecting, setRejecting] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [feedbackTone, setFeedbackTone] = useState<"success" | "warning">("success");
 
   async function handleApprove() {
     setError("");
@@ -45,6 +46,7 @@ export function PaymentVerificationActions({
         return;
       }
       setFeedback(res.message);
+      setFeedbackTone(res.notified && res.logged ? "success" : "warning");
       router.refresh();
     } catch (err: any) {
       setError(err?.message || "Gagal menyetujui pembayaran.");
@@ -71,6 +73,7 @@ export function PaymentVerificationActions({
         return;
       }
       setFeedback(res.message);
+      setFeedbackTone(res.notified && res.logged ? "success" : "warning");
       setRejectOpen(false);
       setReason("");
       router.refresh();
@@ -90,7 +93,11 @@ export function PaymentVerificationActions({
         </div>
       )}
       {feedback && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+        <div className={`rounded-xl border p-3 text-xs font-medium ${
+          feedbackTone === "success"
+            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+            : "border-amber-200 bg-amber-50 text-amber-800"
+        }`}>
           {feedback}
         </div>
       )}

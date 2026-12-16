@@ -1,8 +1,4 @@
--- ========================================================================
--- KOSPAY DATABASE RESMI & TERLENGKAP (ALL-IN-ONE)
--- Jalankan seluruh script ini di Supabase SQL Editor
--- Script ini aman dijalankan berulang kali (Idempotent)
--- ========================================================================
+-- Skema utama KosPay; aman dijalankan berulang kali.
 
 -- 1. EXTENSIONS
 CREATE EXTENSION IF NOT EXISTS btree_gist;

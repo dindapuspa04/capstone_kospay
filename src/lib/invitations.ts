@@ -2,9 +2,7 @@ import { randomBytes } from "crypto";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/**
- * Validates and normalizes an email address.
- */
+// Normalisasi email agar pencocokan konsisten.
 export function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
 }
@@ -13,16 +11,12 @@ export function isValidEmail(email: string): boolean {
   return EMAIL_REGEX.test(email);
 }
 
-/**
- * Generates a cryptographically random URL-safe invitation token (>= 32 chars).
- */
+// Token acak URL-safe untuk undangan.
 export function generateInvitationToken(): string {
   return randomBytes(24).toString("hex");
 }
 
-/**
- * Computes due_day = min(day of start_date, 28).
- */
+// Batasi tanggal jatuh tempo bulanan hingga tanggal 28.
 export function computeDueDay(startDate: string): number {
   const parts = startDate.split("-");
   if (parts.length !== 3) return 1;
@@ -31,9 +25,7 @@ export function computeDueDay(startDate: string): number {
   return Math.min(day, 28);
 }
 
-/**
- * Adds N calendar days to a YYYY-MM-DD date string without timezone drift.
- */
+// Tambah hari kalender tanpa pergeseran zona waktu.
 export function addCalendarDays(isoDate: string, days: number): string {
   const [y, m, d] = isoDate.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + days));
@@ -43,10 +35,7 @@ export function addCalendarDays(isoDate: string, days: number): string {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * Checks whether two inclusive date ranges [startA, endA] and [startB, endB] overlap.
- * A null/empty end date represents infinity.
- */
+// Rentang tanggal bersifat inklusif; tanggal akhir kosong berarti tanpa batas.
 export function dateRangesOverlap(
   startA: string,
   endA: string | null | undefined,
@@ -58,9 +47,7 @@ export function dateRangesOverlap(
   return startA <= effEndB && startB <= effEndA;
 }
 
-/**
- * Builds the portal invitation link using env configuration with localhost fallback.
- */
+// Gunakan URL portal dari env, atau localhost saat development.
 export function buildInviteUrl(token: string): string {
   const rawBase =
     process.env.PORTAL_URL ||

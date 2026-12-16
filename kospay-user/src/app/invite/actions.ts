@@ -171,7 +171,7 @@ export async function activateInvitationAction(
       authUserId = existingAuthUser.id;
       alreadySignedIn = true;
     } else {
-      // Auth user exists without a profile row -> set password & confirm email safely
+      // Perbarui akun auth yang belum memiliki profil.
       const { error: updateAuthErr } =
         await admin.auth.admin.updateUserById(existingAuthUser.id, {
           password,
@@ -189,7 +189,6 @@ export async function activateInvitationAction(
     }
   }
 
-  // Upsert profiles row with id = authUserId and role = 'tenant'
   const { error: profileUpsertErr } = await admin.from("profiles").upsert(
     {
       id: authUserId,
@@ -210,7 +209,7 @@ export async function activateInvitationAction(
     };
   }
 
-  // Atomically claim the invitation token
+  // Klaim token undangan sekali pakai secara atomik.
   const nowIso = new Date().toISOString();
   const { data: claimedInv, error: claimErr } = await admin
     .from("tenant_invitations")
@@ -232,7 +231,6 @@ export async function activateInvitationAction(
     };
   }
 
-  // Link contract to authUserId
   const { error: linkContractErr } = await admin
     .from("contracts")
     .update({ tenant_id: authUserId })
@@ -244,7 +242,6 @@ export async function activateInvitationAction(
     };
   }
 
-  // Clean up temporary offline profile if it differs from authUserId and has no other references
   if (oldTenantId && oldTenantId !== authUserId) {
     await admin
       .from("tickets")
@@ -270,7 +267,6 @@ export async function activateInvitationAction(
     }
   }
 
-  // Sign in automatically to establish browser session cookies
   if (!alreadySignedIn) {
     const sb = supabaseServer();
     const { error: signInErr } = await sb.auth.signInWithPassword({

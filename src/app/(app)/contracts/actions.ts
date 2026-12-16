@@ -129,7 +129,7 @@ export async function createContract(
     )
   );
 
-  // Server-side validation
+  // Validasi input di server.
   if (!roomId) {
     return { error: "Pilih unit kamar kosong terlebih dahulu." };
   }
@@ -155,7 +155,7 @@ export async function createContract(
 
   const dueDay = computeDueDay(startDate);
 
-  // Verify room exists & is 'kosong'
+  // Pastikan kamar masih kosong.
   const { data: room, error: roomErr } = await sb
     .from("rooms")
     .select("id, code, status, price")
@@ -171,7 +171,7 @@ export async function createContract(
     };
   }
 
-  // Server-side inclusive date range overlap check for the same room
+  // Tolak kontrak yang rentangnya bertumpang tindih.
   const { data: activeRoomContracts, error: overlapFetchErr } = await sb
     .from("contracts")
     .select("id, contract_no, start_date, end_date")
@@ -255,7 +255,7 @@ export async function createContract(
     }
   }
 
-  // Prepare tenant profile
+  // Siapkan profil penghuni.
   if (tenantId) {
     const { data: existingProfile, error: profErr } = await sb
       .from("profiles")
@@ -302,11 +302,9 @@ export async function createContract(
     createdProfileId = newProfile.id;
   }
 
-  // Generate contract number: KOS-YYYYMM-XXXX
   const rand = Math.floor(1000 + Math.random() * 9000);
   const contractNo = `KOS-${startDate.replace(/-/g, "").slice(0, 6)}-${rand}`;
 
-  // 1. Insert contract
   const { data: newContract, error: contractError } = await sb
     .from("contracts")
     .insert({
@@ -337,7 +335,7 @@ export async function createContract(
   }
   createdContractId = newContract.id;
 
-  // 1b. Insert selected contract_addons with price_snapshot & active_from = start_date
+  // Simpan snapshot harga add-on saat kontrak dibuat.
   if (selectedAddons.length > 0) {
     const addonPayload = selectedAddons.map((addon) => ({
       contract_id: newContract.id,
@@ -367,7 +365,7 @@ export async function createContract(
     createdContractAddons = true;
   }
 
-  // 2. Insert tenant_invitations row (token >= 32 chars, expires in 7 days)
+  // Token undangan berlaku 7 hari.
   const token = generateInvitationToken();
   const expiresAtIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -398,7 +396,7 @@ export async function createContract(
   }
   createdInvitationId = newInvitation.id;
 
-  // 3. Issue first invoice (period = YYYY-MM from start_date, due_date = start_date + 5 days)
+  // Tagihan pertama terbit H+5 dari tanggal mulai sewa.
   const firstPeriod = startDate.slice(0, 7);
   const firstDueDate = addCalendarDays(startDate, 5);
   const invoiceNo = await resolveUniqueInvoiceNo(sb, firstPeriod, room.code);
@@ -440,7 +438,6 @@ export async function createContract(
   }
   createdInvoiceId = newInvoice.id;
 
-  // 4. Update room status to 'terisi'
   const { error: roomUpdateError } = await sb
     .from("rooms")
     .update({ status: "terisi" })
@@ -454,7 +451,7 @@ export async function createContract(
   }
   roomMarkedOccupied = true;
 
-  // 5. Generate invitation link & send email (if email fails, keep contract & token)
+  // Jika email gagal, kontrak dan token tetap tersimpan.
   const inviteUrl = buildInviteUrl(token);
   const emailResult = await sendTenantInvitationEmail({
     to: email,
@@ -535,7 +532,7 @@ export async function resendInvitation(
   const email = normalizeEmail(latestInvitation.email);
   const nowIso = new Date().toISOString();
 
-  // Invalidate all previous unused tokens for this contract
+  // Nonaktifkan token lama sebelum membuat undangan baru.
   const { error: invalidateErr } = await sb
     .from("tenant_invitations")
     .update({ expires_at: nowIso })
@@ -546,7 +543,6 @@ export async function resendInvitation(
     return { error: "Gagal menonaktifkan token lama: " + invalidateErr.message };
   }
 
-  // Create fresh invitation token
   const newToken = generateInvitationToken();
   const expiresAtIso = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
@@ -651,7 +647,7 @@ export async function extendContract(
     return { error: "Pilih opsi perpanjangan kontrak yang valid." };
   }
 
-  // Cek overlap dengan kontrak aktif lain di kamar yang sama
+  // Tolak tanggal akhir yang bertumpang tindih dengan kontrak aktif lain.
   const { data: otherContracts, error: otherErr } = await sb
     .from("contracts")
     .select("id, contract_no, start_date, end_date")
@@ -677,7 +673,7 @@ export async function extendContract(
     };
   }
 
-  // Jika ada batas tanggal berakhir baru, pastikan tidak ada tagihan yang terbit setelah tanggal tersebut
+  // Pastikan tidak ada tagihan terbit setelah tanggal akhir baru.
   if (targetEndDate !== null) {
     const { data: contractInvoices, error: invErr } = await sb
       .from("invoices")
@@ -767,7 +763,7 @@ export async function terminateContract(
     };
   }
 
-  // Cek overlap dengan kontrak aktif lain jika tanggal berakhir digeser
+  // Tolak tanggal akhir yang bertumpang tindih dengan kontrak aktif lain.
   const { data: otherContracts, error: otherErr } = await sb
     .from("contracts")
     .select("id, contract_no, start_date, end_date")
@@ -793,7 +789,7 @@ export async function terminateContract(
     };
   }
 
-  // Validasi tidak ada tagihan dengan tanggal terbit setelah end_date yang diusulkan
+  // Pastikan tidak ada tagihan terbit setelah tanggal akhir yang diajukan.
   const { data: contractInvoices, error: invErr } = await sb
     .from("invoices")
     .select("id, invoice_no, period, due_date, status, created_at")
@@ -838,14 +834,14 @@ export async function terminateContract(
   }
 
   if (shouldDeactivateNow) {
-    // Expire any unused invitations for this terminated contract
+    // Akhiri token undangan yang belum dipakai saat kontrak dinonaktifkan.
     await sb
       .from("tenant_invitations")
       .update({ expires_at: nowIso })
       .eq("contract_id", contract.id)
       .is("used_at", null);
 
-    // Update room status back to 'kosong' jika tidak ada kontrak aktif lain di kamar ini
+    // Kosongkan kamar hanya jika tidak ada kontrak aktif lain.
     const { count: remainingActive } = await sb
       .from("contracts")
       .select("id", { count: "exact", head: true })

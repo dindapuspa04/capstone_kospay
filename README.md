@@ -23,7 +23,7 @@ Stack: Next.js 14 (App Router) · TypeScript · Tailwind CSS · Supabase (Postgr
    - `supabase/migration_contract_addons.sql` (penugasan add-on dan snapshot harga kontrak)
    - `supabase/migration_invoice_breakdown.sql` (snapshot rincian item invoice)
    - `supabase/migration_invoice_scheduler.sql` (fungsi idempotent & jadwal `pg_cron` tagihan otomatis)
-   - Terakhir, jalankan `supabase/migration_stage8_rls.sql`. Wajib untuk mengaktifkan kembali RLS pada instalasi all-in-one dan memperketat policy instalasi `schema.sql`.
+   - Terakhir, jalankan `supabase/migration_stage8_rls.sql`. Wajib untuk mengaktifkan kembali RLS pada instalasi all-in-one, memperketat policy instalasi `schema.sql`, dan memasang RPC owner-only untuk pembayaran tunai atomik.
 3. *(Opsional)* Jalankan `supabase/isi_data_simulasi.sql` atau `supabase/seed_demo_data.sql` hanya di database demo/disposable; skrip dapat menghapus atau mengisi data contoh.
 4. Buat bucket Storage privat bernama `receipts` jika belum tersedia.
 5. Jalankan kedua aplikasi dari root repository:

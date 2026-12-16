@@ -135,42 +135,14 @@ export async function createManualInvoice(formData: FormData) {
 
 export async function markAsPaid(invoiceId: string) {
   await requireInvoiceOwner();
-  const sb = supabaseAdmin();
-
-  // Get invoice details
-  const { data: inv, error: invErr } = await sb
-    .from("invoices")
-    .select("rent,fine")
-    .eq("id", invoiceId)
-    .single();
-
-  if (invErr || !inv) {
-    throw new Error("Invoice tidak ditemukan.");
-  }
-
-  const totalAmount = Number(inv.rent) + Number(inv.fine);
-
-  // Update invoice status to 'lunas'
-  const { error } = await sb
-    .from("invoices")
-    .update({ status: "lunas" })
-    .eq("id", invoiceId);
+  const session = supabaseServer();
+  const { error } = await session.rpc("mark_invoice_paid_cash", {
+    p_invoice_id: invoiceId,
+  });
 
   if (error) {
     throw new Error(error.message);
   }
-
-  // Record payment history
-  const { data: { user } } = await sb.auth.getUser();
-  await sb.from("payments").insert({
-    invoice_id: invoiceId,
-    amount: totalAmount,
-    transfer_at: new Date().toISOString(),
-    status: "disetujui",
-    reviewed_by: user?.id,
-    reviewed_at: new Date().toISOString(),
-    note: "Pembayaran langsung / tunai (Diverifikasi oleh Pemilik)",
-  });
 
   revalidatePath("/invoices");
   revalidatePath("/dashboard");

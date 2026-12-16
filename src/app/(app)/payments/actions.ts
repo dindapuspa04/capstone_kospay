@@ -9,6 +9,7 @@ export type PaymentReviewResult =
   | {
       success: true;
       notified: boolean;
+      logged: boolean;
       message: string;
     }
   | { error: string };
@@ -20,13 +21,15 @@ async function getTenantChatInfoForPayment(paymentId: string): Promise<{
 }> {
   try {
     const admin = supabaseAdmin();
-    const { data } = await admin
+    const { data, error } = await admin
       .from("payments")
       .select(
         "id, invoices(invoice_no, contracts(profiles(id, telegram_chat_id)))"
       )
       .eq("id", paymentId)
       .maybeSingle();
+
+    if (error) throw new Error(error.message);
 
     const inv = data?.invoices as unknown as {
       invoice_no?: string;
@@ -41,7 +44,8 @@ async function getTenantChatInfoForPayment(paymentId: string): Promise<{
       invoiceNo: inv?.invoice_no ?? null,
       tenantId: profile?.id ?? null,
     };
-  } catch {
+  } catch (error) {
+    console.error("Failed to load payment notification details:", error);
     return { chatId: null, invoiceNo: null, tenantId: null };
   }
 }
@@ -85,7 +89,7 @@ export async function approvePayment(
     return { error: error.message };
   }
 
-  const notified = await notifyAndLogReview(id, "disetujui");
+  const { notified, logged } = await notifyAndLogReview(id, "disetujui");
 
   revalidatePath("/payments");
   revalidatePath("/invoices");
@@ -94,9 +98,14 @@ export async function approvePayment(
   return {
     success: true,
     notified,
+    logged,
     message: notified
-      ? "Pembayaran disetujui (lunas) dan notifikasi Telegram terkirim."
-      : "Pembayaran disetujui (lunas).",
+      ? logged
+        ? "Pembayaran disetujui (lunas), notifikasi Telegram terkirim, dan status notifikasi tercatat."
+        : "Pembayaran disetujui (lunas) dan notifikasi Telegram terkirim, tetapi status notifikasi gagal dicatat."
+      : logged
+        ? "Pembayaran disetujui (lunas). Notifikasi Telegram tidak terkirim atau tidak tersedia; statusnya tercatat."
+        : "Pembayaran disetujui (lunas), tetapi notifikasi Telegram tidak terkirim dan status notifikasi gagal dicatat.",
   };
 }
 
@@ -125,7 +134,7 @@ export async function rejectPayment(
     return { error: error.message };
   }
 
-  const notified = await notifyAndLogReview(id, "ditolak", cleanNote);
+  const { notified, logged } = await notifyAndLogReview(id, "ditolak", cleanNote);
 
   revalidatePath("/payments");
   revalidatePath("/invoices");
@@ -134,9 +143,14 @@ export async function rejectPayment(
   return {
     success: true,
     notified,
+    logged,
     message: notified
-      ? "Bukti ditolak, alasan tersimpan, dan notifikasi Telegram terkirim."
-      : "Bukti ditolak dan alasan tersimpan. Notifikasi Telegram tidak terkirim; perubahan tetap tersimpan.",
+      ? logged
+        ? "Bukti ditolak, alasan tersimpan, notifikasi Telegram terkirim, dan status notifikasi tercatat."
+        : "Bukti ditolak dan alasan tersimpan. Notifikasi Telegram terkirim, tetapi statusnya gagal dicatat."
+      : logged
+        ? "Bukti ditolak dan alasan tersimpan. Notifikasi Telegram tidak terkirim atau tidak tersedia; statusnya tercatat."
+        : "Bukti ditolak dan alasan tersimpan. Notifikasi Telegram tidak terkirim dan status notifikasi gagal dicatat.",
   };
 }
 
@@ -144,7 +158,7 @@ async function notifyAndLogReview(
   paymentId: string,
   outcome: "disetujui" | "ditolak",
   rejectionNote?: string
-): Promise<boolean> {
+): Promise<{ notified: boolean; logged: boolean }> {
   const { chatId, invoiceNo, tenantId } = await getTenantChatInfoForPayment(paymentId);
   const invoiceLabel = invoiceNo ? ` ${invoiceNo}` : "";
   const text = outcome === "disetujui"
@@ -158,8 +172,9 @@ async function notifyAndLogReview(
       ? "gagal"
       : "tidak_tersedia";
 
+  let logged = false;
   try {
-    await supabaseAdmin().from("notification_logs").insert({
+    const { error } = await supabaseAdmin().from("notification_logs").insert({
       tenant_id: tenantId,
       kind: "Hasil Verifikasi Pembayaran",
       channel: chatId ? "telegram" : "sistem",
@@ -172,9 +187,14 @@ async function notifyAndLogReview(
         message: text,
       },
     });
-  } catch {
-    // Notification/audit failures must never undo a payment decision.
+    if (error) {
+      console.error("Failed to log payment review notification:", error);
+    } else {
+      logged = true;
+    }
+  } catch (error) {
+    console.error("Failed to log payment review notification:", error);
   }
 
-  return delivered;
+  return { notified: delivered, logged };
 }

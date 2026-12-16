@@ -1,8 +1,4 @@
--- ========================================================================
--- MIGRASI KOSPAY: PENJADWALAN TAGIHAN OTOMATIS & PENGINGAT (PG_CRON)
--- Jalankan script ini di Supabase SQL Editor setelah database_kospay_terbaru.sql
--- Script ini idempotent (aman dijalankan berulang kali)
--- ========================================================================
+-- Migrasi penjadwalan tagihan dan pengingat; jalankan setelah skema utama.
 
 -- 1. Pastikan pasangan kontrak/periode unik agar retry tidak pernah membuat duplikat.
 DO $$

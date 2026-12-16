@@ -49,7 +49,7 @@ export default async function AkunPage() {
 
   return (
     <AppShell title="Kamar & Akun" showBell={false}>
-      {/* Informasi Profil Penghuni */}
+
       <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#171C1A] p-5 space-y-3.5">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 flex items-center justify-center shrink-0">
@@ -87,7 +87,7 @@ export default async function AkunPage() {
         </div>
       </section>
 
-      {/* Informasi Kamar & Kontrak Aktif */}
+
       <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#171C1A] p-5 space-y-3.5">
         <div className="flex items-center gap-2">
           <DoorClosed
@@ -161,7 +161,7 @@ export default async function AkunPage() {
         )}
       </section>
 
-      {/* Penautan Telegram Bot */}
+
       <TelegramLinkCard
         isConnected={auth.profile.telegramChatId !== null}
         telegramUsername={auth.profile.telegramUsername}
@@ -170,10 +170,10 @@ export default async function AkunPage() {
         botUsername={botUsername}
       />
 
-      {/* Ubah Password */}
+
       <ChangePasswordCard />
 
-      {/* Tombol Logout */}
+
       <form action={signOutAction} className="pt-1">
         <button
           type="submit"

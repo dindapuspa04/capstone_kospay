@@ -97,10 +97,10 @@ export default async function Contracts() {
   );
 
   const invitationsByContract = new Map<string, InvitationSummary[]>();
-  for (const inv of (invitations ?? []) as InvitationSummary[]) {
-    const list = invitationsByContract.get(inv.contract_id) ?? [];
-    list.push(inv);
-    invitationsByContract.set(inv.contract_id, list);
+  for (const invitation of (invitations ?? []) as InvitationSummary[]) {
+    const list = invitationsByContract.get(invitation.contract_id) ?? [];
+    list.push(invitation);
+    invitationsByContract.set(invitation.contract_id, list);
   }
 
   return (
@@ -121,7 +121,6 @@ export default async function Contracts() {
         />
       </div>
 
-      {/* Rules Banner */}
       <div className="rounded-2xl bg-gradient-to-r from-teal-50/80 to-emerald-50/60 p-4 border border-teal-100 text-xs text-teal-900 flex flex-wrap gap-x-5 gap-y-2 items-center">
         <span className="font-bold inline-flex items-center gap-1.5 text-teal-800">
           <ShieldCheckIcon className="w-4 h-4 text-teal-600" />
@@ -132,7 +131,6 @@ export default async function Contracts() {
         <span className="text-teal-700">• Undangan aktivasi portal penghuni dikirim otomatis via email.</span>
       </div>
 
-      {/* Contracts Table */}
       <div className="card p-0 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -146,41 +144,41 @@ export default async function Contracts() {
                   "Siklus & Biaya",
                   "Status & Aktivasi",
                   "Tindakan",
-                ].map((h) => (
-                  <th key={h} className="p-4">
-                    {h}
+                ].map((heading) => (
+                  <th key={heading} className="p-4">
+                    {heading}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {contracts?.map((c: any) => {
-                const contractInvites = invitationsByContract.get(c.id) ?? [];
+              {contracts?.map((contract: any) => {
+                const contractInvites = invitationsByContract.get(contract.id) ?? [];
                 const latestInvite = contractInvites[0] ?? null;
                 const isActivated =
-                  contractInvites.some((i) => i.used_at !== null) ||
-                  authUserIds.has(c.tenant_id);
+                  contractInvites.some((invitation) => invitation.used_at !== null) ||
+                  authUserIds.has(contract.tenant_id);
                 const canResend =
-                  c.active && !isActivated && Boolean(latestInvite?.email);
+                  contract.active && !isActivated && Boolean(latestInvite?.email);
 
-                const contractAddons = addonsByContract.get(c.id) ?? [];
+                const contractAddons = addonsByContract.get(contract.id) ?? [];
                 const activeContractAddons = contractAddons.filter(
-                  (ca) => ca.active_to === null
+                  (addon) => addon.active_to === null
                 );
 
                 return (
-                  <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
+                  <tr key={contract.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="p-4 font-mono text-xs font-bold text-emerald-600">
-                      {c.contract_no}
+                      {contract.contract_no}
                     </td>
                     <td className="p-4">
                       <div className="font-bold text-slate-800 text-sm">
-                        {c.profiles?.full_name ?? "Penghuni"}
+                        {contract.profiles?.full_name ?? "Penghuni"}
                       </div>
                       <div className="text-xs text-slate-400 mt-0.5">
-                        {c.profiles?.phone ? `WA: ${c.profiles.phone}` : "No WA -"}
-                        {c.profiles?.telegram_username
-                          ? ` • @${c.profiles.telegram_username}`
+                        {contract.profiles?.phone ? `WA: ${contract.profiles.phone}` : "No WA -"}
+                        {contract.profiles?.telegram_username
+                          ? ` • @${contract.profiles.telegram_username}`
                           : ""}
                       </div>
                       {latestInvite?.email && (
@@ -191,33 +189,33 @@ export default async function Contracts() {
                     </td>
                     <td className="p-4">
                       <span className="font-extrabold text-slate-900">
-                        Kamar {c.rooms?.code}
+                        Kamar {contract.rooms?.code}
                       </span>
                       <div className="text-xs text-slate-400">
-                        Lorong {c.rooms?.wing} • Lt {c.rooms?.floor}
+                        Lorong {contract.rooms?.wing} • Lt {contract.rooms?.floor}
                       </div>
                     </td>
                     <td className="p-4 text-xs">
-                      <div className="font-medium text-slate-700">Mulai: {c.start_date}</div>
+                      <div className="font-medium text-slate-700">Mulai: {contract.start_date}</div>
                       <div className="text-slate-400">
-                        Sampai: {c.end_date ?? "Terbuka (Bulanan)"}
+                        Sampai: {contract.end_date ?? "Terbuka (Bulanan)"}
                       </div>
                     </td>
                     <td className="p-4 text-xs">
                       <div className="font-bold text-slate-800">
-                        Tiap tgl <span className="text-emerald-600">{c.due_day}</span>
+                        Tiap tgl <span className="text-emerald-600">{contract.due_day}</span>
                       </div>
                       <div className="font-semibold text-slate-500">
-                        {rupiah(c.monthly_rent)}/bln
+                        {rupiah(contract.monthly_rent)}/bln
                       </div>
                       {activeContractAddons.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1">
-                          {activeContractAddons.map((ca) => (
+                          {activeContractAddons.map((addon) => (
                             <span
-                              key={ca.id}
+                              key={addon.id}
                               className="inline-flex items-center rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-600/20"
                             >
-                              + {ca.addon_name} ({rupiah(ca.price_snapshot)})
+                              + {addon.addon_name} ({rupiah(addon.price_snapshot)})
                             </span>
                           ))}
                         </div>
@@ -227,20 +225,20 @@ export default async function Contracts() {
                       <div className="flex flex-col items-start gap-1.5">
                         <span
                           className={`badge ring-1 ${
-                            c.active
+                            contract.active
                               ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
                               : "bg-slate-100 text-slate-500 ring-slate-400/20"
                           }`}
                         >
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${
-                              c.active ? "bg-emerald-500" : "bg-slate-400"
+                              contract.active ? "bg-emerald-500" : "bg-slate-400"
                             }`}
                           ></span>
-                          {c.active ? "AKTIF" : "SELESAI"}
+                          {contract.active ? "AKTIF" : "SELESAI"}
                         </span>
 
-                        {c.active && (
+                        {contract.active && (
                           <span
                             className={`badge ring-1 ${
                               isActivated
@@ -254,33 +252,33 @@ export default async function Contracts() {
                       </div>
                     </td>
                     <td className="p-4">
-                      {c.active && (
+                      {contract.active && (
                         <div className="flex flex-wrap items-center gap-2">
                           <ManageContractAddonsButton
-                            contractId={c.id}
-                            contractNo={c.contract_no}
-                            roomCode={c.rooms?.code ?? "-"}
-                            startDate={c.start_date}
-                            endDate={c.end_date ?? null}
+                            contractId={contract.id}
+                            contractNo={contract.contract_no}
+                            roomCode={contract.rooms?.code ?? "-"}
+                            startDate={contract.start_date}
+                            endDate={contract.end_date ?? null}
                             catalogAddons={activeAddons}
                             contractAddons={contractAddons}
                           />
                           <ExtendContractButton
-                            contractId={c.id}
-                            contractNo={c.contract_no}
-                            roomCode={c.rooms?.code ?? "-"}
-                            startDate={c.start_date}
-                            currentEndDate={c.end_date ?? null}
+                            contractId={contract.id}
+                            contractNo={contract.contract_no}
+                            roomCode={contract.rooms?.code ?? "-"}
+                            startDate={contract.start_date}
+                            currentEndDate={contract.end_date ?? null}
                           />
                           {canResend && (
-                            <ResendInvitationButton contractId={c.id} />
+                            <ResendInvitationButton contractId={contract.id} />
                           )}
                           <TerminateContractButton
-                            contractId={c.id}
-                            contractNo={c.contract_no}
-                            roomCode={c.rooms?.code ?? "-"}
-                            startDate={c.start_date}
-                            currentEndDate={c.end_date ?? null}
+                            contractId={contract.id}
+                            contractNo={contract.contract_no}
+                            roomCode={contract.rooms?.code ?? "-"}
+                            startDate={contract.start_date}
+                            currentEndDate={contract.end_date ?? null}
                           />
                         </div>
                       )}

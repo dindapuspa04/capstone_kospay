@@ -39,11 +39,7 @@ export function getTodayWibIso(now: Date = new Date()): string {
   return toWibDateIso(now);
 }
 
-/**
- * Checks whether any invoice on the contract was issued after the proposed
- * `endDate` (inclusive last active day). `created_at` is authoritative when
- * available; `due_date - 5 days` is retained as a fallback for legacy rows.
- */
+// created_at menjadi acuan tanggal terbit; due_date - 5 hari untuk data lama.
 export function findConflictingInvoicesAfterEndDate(
   invoices: ReadonlyArray<InvoiceIssueCheckRow>,
   proposedEndDate: string

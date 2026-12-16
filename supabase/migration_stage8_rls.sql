@@ -1,8 +1,4 @@
--- ========================================================================
--- MIGRASI KOSPAY (TAHAP 8): RLS OWNER / PENGHUNI
--- Jalankan setelah database utama dan migrasi fitur (termasuk payment RPC).
--- Aman dijalankan ulang. Reconciles both schema.sql and all-in-one installs.
--- ========================================================================
+-- Migrasi RLS owner/penghuni setelah skema utama dan migrasi fitur.
 
 CREATE OR REPLACE FUNCTION public.is_owner()
 RETURNS boolean
@@ -224,3 +220,64 @@ COMMENT ON FUNCTION public.approve_payment(uuid) IS
   'Owner-only approval. Locks payment/invoice and verifies the amount against invoice rent plus fine at transfer date.';
 COMMENT ON FUNCTION public.reject_payment(uuid, text) IS
   'Owner-only rejection with required reason; updates payment and invoice atomically.';
+
+CREATE OR REPLACE FUNCTION public.mark_invoice_paid_cash(p_invoice_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_inv public.invoices%ROWTYPE;
+  v_reviewed_at timestamptz := now();
+BEGIN
+  IF NOT public.is_owner() THEN
+    RAISE EXCEPTION 'forbidden';
+  END IF;
+
+  SELECT * INTO v_inv
+  FROM public.invoices
+  WHERE id = p_invoice_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Invoice tidak ditemukan.';
+  END IF;
+  IF v_inv.status <> 'belum_bayar' THEN
+    RAISE EXCEPTION 'Invoice tidak dalam status belum bayar.';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM public.payments
+    WHERE invoice_id = p_invoice_id AND status = 'menunggu'
+  ) THEN
+    RAISE EXCEPTION 'Invoice memiliki pengajuan pembayaran yang masih menunggu verifikasi.';
+  END IF;
+
+  UPDATE public.invoices SET status = 'lunas' WHERE id = p_invoice_id;
+
+  INSERT INTO public.payments (
+    invoice_id,
+    amount,
+    transfer_at,
+    status,
+    reviewed_by,
+    reviewed_at,
+    note
+  )
+  VALUES (
+    p_invoice_id,
+    v_inv.rent + v_inv.fine,
+    v_reviewed_at,
+    'disetujui',
+    auth.uid(),
+    v_reviewed_at,
+    'Pembayaran langsung / tunai (Diverifikasi oleh Pemilik)'
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.mark_invoice_paid_cash(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mark_invoice_paid_cash(uuid) TO authenticated;
+
+COMMENT ON FUNCTION public.mark_invoice_paid_cash(uuid) IS
+  'Owner-only cash payment. Locks the invoice and atomically records the payment and marks the invoice paid.';

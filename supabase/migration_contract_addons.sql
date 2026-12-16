@@ -1,8 +1,4 @@
--- ========================================================================
--- MIGRASI KOSPAY (TAHAP 5): PENUGASAN ADD-ON KE KONTRAK (CONTRACT_ADDONS)
--- Jalankan script ini di Supabase SQL Editor setelah migration_addon_catalog.sql
--- Script ini idempotent & aman dijalankan berulang kali (tidak merusak data lama)
--- ========================================================================
+-- Migrasi add-on kontrak; jalankan setelah migration_addon_catalog.sql.
 
 -- 1. Pastikan fungsi helper is_owner() tersedia untuk kebijakan RLS
 CREATE OR REPLACE FUNCTION is_owner()

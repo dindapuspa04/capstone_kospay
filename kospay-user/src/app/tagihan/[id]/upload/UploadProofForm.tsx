@@ -189,7 +189,6 @@ export function UploadProofForm({
         </div>
       )}
 
-      {/* Ringkasan Tagihan */}
       <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#171C1A] p-4 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -221,7 +220,6 @@ export function UploadProofForm({
           </div>
         )}
 
-        {/* Input Tanggal Transfer */}
         <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#171C1A] p-5 space-y-3">
           <div className="space-y-1.5">
             <label
@@ -256,7 +254,6 @@ export function UploadProofForm({
             )}
           </div>
 
-          {/* Rincian Nominal Real-time */}
           <div className="border-t border-stone-200/80 dark:border-stone-800 pt-3.5 space-y-2 text-sm">
             {itemsSnapshot.map((item, index) => (
               <div
@@ -314,7 +311,6 @@ export function UploadProofForm({
           </div>
         </section>
 
-        {/* Input File Bukti Transfer + Pratinjau */}
         <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#171C1A] p-5 space-y-3">
           <label
             htmlFor="proof-file"

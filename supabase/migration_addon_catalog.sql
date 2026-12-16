@@ -1,8 +1,4 @@
--- ========================================================================
--- MIGRASI KOSPAY (TAHAP 4): KATALOG ADD-ON FASILITAS LISTRIK
--- Jalankan script ini di Supabase SQL Editor
--- Script ini idempotent & aman dijalankan berulang kali (tidak merusak data lama)
--- ========================================================================
+-- Migrasi katalog add-on fasilitas listrik; aman dijalankan berulang kali.
 
 -- 1. Pastikan fungsi helper is_owner() tersedia untuk kebijakan RLS
 CREATE OR REPLACE FUNCTION is_owner()
